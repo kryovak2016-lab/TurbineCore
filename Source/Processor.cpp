@@ -89,4 +89,15 @@ void TurbineProcessor::getStateInformation(juce::MemoryBlock& dest){
     juce::ValueTree v("VOXPATH");
     {juce::SpinLock::ScopedTryLockType tl(vox.lock);if(tl.isLocked()&&vox.sample)v.setProperty("path",vox.sample->name,nullptr);}
     st.addChild(v,-1,nullptr);
-    if(auto xml=st.createXml())
+    if(auto xml=st.createXml())copyXmlToBinary(*xml,dest);}
+void TurbineProcessor::setStateInformation(const void* data,int size){
+    if(auto xml=getXmlFromBinary(data,size)){
+        auto st=juce::ValueTree::fromXml(*xml);
+        for(int i=0;i<4;++i){auto c=st.getChildWithName("INST"+juce::String(i));
+            if(c.isValid()){auto p=c["path"].toString();
+                if(juce::File(p).existsAsFile())loadLayerInstrument(i,juce::File(p));}
+            st.removeChild(c,nullptr);}
+        st.removeChild(st.getChildWithName("VOXPATH"),nullptr);
+        apvts.replaceState(st);}}
+juce::AudioProcessorEditor* TurbineProcessor::createEditor(){return new TurbineEditor(*this);}
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter(){return new TurbineProcessor();}
