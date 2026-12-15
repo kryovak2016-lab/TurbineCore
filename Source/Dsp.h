@@ -1,6 +1,6 @@
 #pragma once
 #include <JuceHeader.h>
-namespace dsp {
+namespace turbine_dsp {
 inline float db2gain(float db){ return std::pow(10.f,db/20.f); }
 inline float clampf(float v,float lo,float hi){ return juce::jlimit(lo,hi,v); }
 struct Biquad{
