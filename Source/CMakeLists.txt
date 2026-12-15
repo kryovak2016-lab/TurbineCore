@@ -1,29 +1,98 @@
-cmake_minimum_required(VERSION 3.22)
-project(Turbine VERSION 1.0.0)
-set(CMAKE_CXX_STANDARD 17)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
-
-include(FetchContent)
-FetchContent_Declare(JUCE GIT_REPOSITORY https://github.com/juce-framework/JUCE.git GIT_TAG 8.0.8)
-FetchContent_MakeAvailable(JUCE)
-
-juce_add_plugin(Turbine
-    COMPANY_NAME "Crabclaw Audio"
-    PLUGIN_MANUFACTURER_CODE Crab
-    PLUGIN_CODE Trbn
-    FORMATS VST3 Standalone
-    PRODUCT_NAME "TURBINE"
-    IS_SYNTH TRUE
-    NEEDS_MIDI_INPUT TRUE
-    NEEDS_MIDI_OUTPUT FALSE
-    COPY_PLUGIN_AFTER_BUILD TRUE
-    VST3_CATEGORIES Instrument Synth)
-
-juce_generate_juce_header(Turbine)
-target_sources(Turbine PRIVATE Source/Processor.cpp)
-target_compile_definitions(Turbine PUBLIC
-    JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0
-    JUCE_DISPLAY_SPLASH_SCREEN=0)
-target_link_libraries(Turbine PRIVATE
-    juce::juce_audio_utils juce::juce_dsp
-    PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+#pragma once
+#include <JuceHeader.h>
+namespace P {
+inline constexpr const char* master="master", skin="skin";
+inline constexpr const char* fanSpeed="fanSpeed", fanSync="fanSync", fanDiv="fanDiv",
+    fanMode="fanMode", fanDepth="fanDepth", fanMix="fanMix", fanPressure="fanPressure",
+    fanIntensity="fanIntensity", fanTurb="fanTurb", fanPulse="fanPulse", fanSwing="fanSwing",
+    fanToFilter="fanToFilter", rotSpeed="rotSpeed";
+inline constexpr const char* breath="breath", breathCC="breathCC", breathAmp="breathAmp", breathFilt="breathFilt";
+inline constexpr const char* drvAmt="drvAmt", plCut="plCut", plRes="plRes",
+    dlyTime="dlyTime", dlySync="dlySync", dlyDiv="dlyDiv", dlyFb="dlyFb", dlyPing="dlyPing", dlyMix="dlyMix",
+    gateOn="gateOn", gateDiv="gateDiv", gateDepth="gateDepth", gateSwing="gateSwing",
+    revSize="revSize", revDamp="revDamp", revMix="revMix";
+inline constexpr const char* voxGain="voxGain", voxPitch="voxPitch", voxSpeed="voxSpeed",
+    voxLoop="voxLoop", voxStart="voxStart", voxEnd="voxEnd",
+    voxAtk="voxAtk", voxDec="voxDec", voxSus="voxSus", voxRel="voxRel",
+    voxMode="voxMode", voxPlay="voxPlay", carWave="carWave", vocFormant="vocFormant",
+    vocMix="vocMix", vocRel="vocRel", voxKey="voxKey", voxScale="voxScale",
+    retuneSpeed="retuneSpeed", retuneAmt="retuneAmt", humanize="humanize", formComp="formComp",
+    rangeLo="rangeLo", rangeHi="rangeHi", voxFanAmt="voxFanAmt", voxFanBands="voxFanBands";
+inline juce::String L(int i,const char* s){ return "L"+juce::String(i)+"_"+s; }
+inline juce::String band(int i){ return "band"+juce::String(i); }
+inline const juce::StringArray divNames{"1/32","1/16","1/8","1/8T","1/4","1/4T","1/2","1/1","2/1"};
+inline const float divBeats[]{0.125f,0.25f,0.5f,1.f/3.f,1.f,2.f/3.f,2.f,4.f,8.f};
+inline const juce::StringArray fanModes{"Smooth","Pulse","Burst","Flutter","Tremble","Stutter","Turbulence"};
+inline const juce::StringArray lfoWaves{"Sine","Triangle","Saw","Square","S+H"};
+inline const juce::StringArray lfoTargets{"Amp","Filter","Pitch","Pan"};
+inline const juce::StringArray skins{"NIGHT OPS","THERMAL HUNTER","WHITE LAB"};
+inline const juce::StringArray keys{"C","C#","D","D#","E","F","F#","G","G#","A","A#","B"};
+inline const juce::StringArray scales{"Major","Minor","Chromatic"};
+inline const juce::StringArray srcNames{"SFZ Samples","Model: Bamboo","Model: Shakuhachi","Model: Pan","Model: Ocarina","Model: Shell"};
+using APVTS=juce::AudioProcessorValueTreeState;
+inline APVTS::ParameterLayout layout(){
+    std::vector<std::unique_ptr<juce::RangedAudioParameter>> p;
+    auto F=[&](const char* id,const juce::String& n,float lo,float hi,float def,float sk=1.f,const juce::String& suf={}){
+        p.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{id,1},n,
+            juce::NormalisableRange<float>(lo,hi,0.f,sk),def,juce::AudioParameterFloatAttributes().withLabel(suf)));};
+    auto B=[&](const char* id,const juce::String& n,bool def){
+        p.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{id,1},n,def));};
+    auto C=[&](const char* id,const juce::String& n,juce::StringArray ch,int def){
+        p.push_back(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{id,1},n,ch,def));};
+    auto I=[&](const char* id,const juce::String& n,int lo,int hi,int def){
+        p.push_back(std::make_unique<juce::AudioParameterInt>(juce::ParameterID{id,1},n,lo,hi,def));};
+    F(master,"Master",-36,6,0,1,"dB"); C(skin,"Skin",skins,0);
+    F(fanSpeed,"Fan Speed",0.05f,20,2,0.3f,"Hz"); B(fanSync,"Fan Sync",true); C(fanDiv,"Rhythmic Rate",divNames,4);
+    C(fanMode,"Airflow Mode",fanModes,3); F(fanDepth,"Depth",0,1,0.6f); F(fanMix,"Fan Mix",0,1,1);
+    F(fanPressure,"Air Pressure",0,1,0.5f); F(fanIntensity,"Airflow Intensity",0,1,0.7f);
+    F(fanTurb,"Turbulence",0,1,0.2f); F(fanPulse,"Airflow Pulse",0.05f,0.95f,0.5f);
+    F(fanSwing,"Fan Swing",0,0.75f,0); F(fanToFilter,"Fan > Filter",0,1,0.3f); F(rotSpeed,"Rotation Speed",0,4,1);
+    F(breath,"Breath Pressure",0,1,0.6f); C(breathCC,"Breath MIDI",{"Off","CC2 Breath","CC11 Expr","CC74"},1);
+    F(breathAmp,"Breath > Amp",0,1,0.7f); F(breathFilt,"Breath > Filter",0,1,0.5f);
+    for(int i=0;i<4;++i){
+        auto s=[&](const char* k){return L(i,k);};
+        auto fs=[&](const char* k,const juce::String& n,float lo,float hi,float def,float sk=1.f,const juce::String& suf={}){
+            p.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{s(k).toRawUTF8(),1},n,
+                juce::NormalisableRange<float>(lo,hi,0.f,sk),def,juce::AudioParameterFloatAttributes().withLabel(suf)));};
+        auto cs=[&](const char* k,const juce::String& n,juce::StringArray ch,int def){
+            p.push_back(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{s(k).toRawUTF8(),1},n,ch,def));};
+        auto bs=[&](const char* k,const juce::String& n,bool def){
+            p.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{s(k).toRawUTF8(),1},n,def));};
+        juce::String tag="Layer "+juce::String::charToString('A'+i)+" ";
+        bs("on",tag+"On",i==0);
+        cs("src",tag+"Source",srcNames,i==0?1:0);
+        fs("vol",tag+"Volume",-36,6,0,1,"dB"); fs("pan",tag+"Pan",-1,1,0); fs("pitch",tag+"Pitch",-24,24,0,1,"st");
+        fs("atk",tag+"Attack",0.001f,4,0.05f,0.3f,"s"); fs("dec",tag+"Decay",0.001f,4,0.3f,0.3f,"s");
+        fs("sus",tag+"Sustain",0,1,0.8f); fs("rel",tag+"Release",0.005f,6,0.4f,0.3f,"s");
+        fs("cut",tag+"Filter Cutoff",40,18000,9000,0.25f,"Hz"); fs("res",tag+"Resonance",0.5f,8,0.7f);
+        cs("ftype",tag+"Filter Type",{"LowPass","BandPass","HighPass"},0);
+        fs("eqLo",tag+"EQ Low 200",-15,15,0,1,"dB"); fs("eqMid",tag+"EQ Mid 1.2k",-15,15,0,1,"dB"); fs("eqHi",tag+"EQ Hi 5k",-15,15,0,1,"dB");
+        fs("lfoRate",tag+"LFO Rate",0.02f,20,1,0.3f,"Hz"); bs("lfoSync",tag+"LFO Sync",false); cs("lfoDiv",tag+"LFO Div",divNames,4);
+        cs("lfoWave",tag+"LFO Wave",lfoWaves,0); fs("lfoDepth",tag+"LFO Depth",0,1,0); cs("lfoTarget",tag+"LFO Target",lfoTargets,0);
+        fs("fanAmt",tag+"Fan Amount",0,1,0.5f); fs("breathAmt",tag+"Breath Sens",0,1,0.7f);
+        fs("sendDly",tag+"Send Delay",0,1,0); fs("sendRev",tag+"Send Reverb",0,1,0.15f);
+    }
+    F(drvAmt,"Plasma Drive",0,1,0.1f); F(plCut,"Plasma Bandpass",80,8000,1400,0.3f,"Hz"); F(plRes,"Plasma Res",0.5f,6,1);
+    F(dlyTime,"Delay Time",0.01f,1.5f,0.35f,0.4f,"s"); B(dlySync,"Delay Sync",true); C(dlyDiv,"Delay Div",divNames,4);
+    F(dlyFb,"Feedback",0,0.95f,0.35f); B(dlyPing,"Ping Pong",true); F(dlyMix,"Delay Mix",0,1,0.2f);
+    B(gateOn,"Gate On",false); C(gateDiv,"Gate Rate",divNames,3); F(gateDepth,"Gate Depth",0,1,0.8f); F(gateSwing,"Swing",0,0.75f,0);
+    F(revSize,"Reverb Size",0,1,0.5f); F(revDamp,"Reverb Damp",0,1,0.4f); F(revMix,"Reverb Mix",0,1,0.2f);
+    F(voxGain,"Vox Volume",-36,6,0,1,"dB"); F(voxPitch,"Vox Pitch",-24,24,0,1,"st"); F(voxSpeed,"Vox Speed",0.25f,2,1,0.5f);
+    B(voxLoop,"Loop",true); F(voxStart,"Start",0,1,0); F(voxEnd,"End",0,1,1);
+    F(voxAtk,"Vox Attack",0.001f,2,0.01f,0.3f,"s"); F(voxDec,"Vox Decay",0.001f,2,0.2f,0.3f,"s");
+    F(voxSus,"Vox Sustain",0,1,1); F(voxRel,"Vox Release",0.005f,4,0.25f,0.3f,"s");
+    C(voxMode,"Pill Mode",{"Blue Pill","Red Pill","Hybrid"},0); B(voxPlay,"Play",false);
+    C(carWave,"Carrier",{"Saw","Pulse","Noise"},0); F(vocFormant,"Formant Shift",-3,3,0);
+    F(vocMix,"Vocoder Mix",0,1,1); F(vocRel,"Voc Response",0.01f,0.3f,0.05f,0.4f,"s");
+    for(int i=0;i<12;++i)
+        p.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{band(i).toRawUTF8(),1},
+            "Voc Band "+juce::String(i+1),juce::NormalisableRange<float>(-24,6,0.f,1.f),0.f,
+            juce::AudioParameterFloatAttributes().withLabel("dB")));
+    C(voxKey,"Key",keys,0); C(voxScale,"Scale",scales,2);
+    F(retuneSpeed,"Retune Speed",0,1,0.7f); F(retuneAmt,"Correction",0,1,1);
+    F(humanize,"Humanise",0,1,0.2f); F(formComp,"Formant Comp",0,1,0.5f);
+    I(rangeLo,"Pitch Range Lo",36,96,45); I(rangeHi,"Pitch Range Hi",36,96,84);
+    F(voxFanAmt,"Vox Fan Amt",0,1,0.4f); F(voxFanBands,"Fan > Bands",0,1,0.3f);
+    return {p.begin(),p.end()};
+}
+} // namespace P
