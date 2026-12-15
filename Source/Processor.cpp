@@ -79,7 +79,7 @@ void TurbineProcessor::processBlock(juce::AudioBuffer<float>& buf,juce::MidiBuff
     reverb.setParameters(rp);
     for(int i=0;i<n;++i){L[i]+=sendR[i]*pv(P::revMix);R[i]+=sendR[i]*pv(P::revMix);}
     reverb.processStereo(L,R,n);
-    float mg=dsp::db2gain(pv(P::master));float pl=0,pr=0;
+    float mg=turbine_dsp::db2gain(pv(P::master));float pl=0,pr=0;
     for(int i=0;i<n;++i){L[i]*=mg;R[i]*=mg;pl=jmax(pl,std::abs(L[i]));pr=jmax(pr,std::abs(R[i]));}
     meterL.store(pl,std::memory_order_relaxed);meterR.store(pr,std::memory_order_relaxed);}
 void TurbineProcessor::getStateInformation(juce::MemoryBlock& dest){
