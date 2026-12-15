@@ -2,7 +2,7 @@
 #include <JuceHeader.h>
 #include "Dsp.h"
 #include "ModelFlute.h"
-using dsp::clampf;
+using turbine_dsp::clampf;
 struct Region{int loKey=0,hiKey=127,loVel=0,hiVel=127,root=60;float tune=0,gain=1;
     bool loop=false;int loopStart=0,loopEnd=0,bufIndex=0;};
 struct Instrument{std::vector<juce::AudioBuffer<float>> buffers;std::vector<Region> regions;juce::String name;};
@@ -77,7 +77,7 @@ struct Layer{
     static constexpr int maxVoices=16;Voice voices[maxVoices];
     juce::SpinLock lock;std::shared_ptr<const Instrument> inst;juce::String instPath;
     std::map<juce::String,std::atomic<float>*> rp;
-    dsp::SVF filter;dsp::Biquad eqLo,eqMid,eqHi;dsp::Lfo lfo;float sr=44100;
+    dsp::SVF filter;turbine_dsp::Biquad eqLo,eqMid,eqHi;dsp::Lfo lfo;float sr=44100;
     void bind(P::APVTS& a,int i){
         for(auto* k:{"on","src","vol","pan","pitch","atk","dec","sus","rel","cut","res","ftype",
                      "eqLo","eqMid","eqHi","lfoRate","lfoSync","lfoDiv","lfoWave","lfoDepth",
