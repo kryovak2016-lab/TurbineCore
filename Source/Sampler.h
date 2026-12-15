@@ -96,4 +96,33 @@ struct Layer{
         {juce::SpinLock::ScopedTryLockType tl(lock);if(tl.isLocked())cur=inst;}
         if(!cur)return;
         const Region* best=nullptr;
-        for(auto& r:
+        for(auto& r:cur->regions)if(n>=r.loKey&&n<=r.hiKey&&(int)ev>=r.loVel&&(int)ev<=r.hiVel){best=&r;break;}
+        if(!best)return;
+        slot->start(cur,best,n,ev/127.f,par("pitch"),sr,par("atk"),par("dec"),par("sus"),par("rel"),1.f);}
+    void noteOff(int n){for(auto& v:voices)if(v.playing&&v.note==n)v.env.off();}
+    void allOff(){for(auto& v:voices)v.env.off();}
+    void render(float* out,int n,float breath,const float* fanMod,float bpm,float fanDepth,float fanToFilter){
+        if(par("on")<0.5f){std::fill(out,out+n,0.f);return;}
+        for(int i=0;i<n;++i){
+            float s=0;float mb=breath*(1.f-par("fanAmt")*fanDepth*(1.f-fanMod[i]));
+            for(auto& v:voices)if(v.playing)s+=v.tick(0,mb,fanMod[i]);
+            out[i]=s;}
+        float lfoHz=par("lfoSync")>0.5f?(bpm/60.f)/P::divBeats[(int)par("lfoDiv")]:par("lfoRate");
+        float depth=par("lfoDepth");int wave=(int)par("lfoWave"),tgt=(int)par("lfoTarget");
+        float ampBase=turbine_dsp::db2gain(par("vol"));
+        float breathGain=1.f-par("breathAmt")*(1.f-breath)*0.8f;
+        for(int i=0;i<n;++i){
+            float l=lfo.tick(lfoHz/sr,wave)*depth;
+            float fanGain=1.f-par("fanAmt")*fanDepth*(1.f-fanMod[i]);
+            float g=ampBase*breathGain*fanGain;
+            if(tgt==0)g*=1.f+0.5f*l;
+            out[i]*=g;}
+        float cut=par("cut");
+        cut*=std::pow(2.f,par("breathAmt")*breath*0.75f);
+        cut*=std::pow(2.f,(fanMod[n/2]-0.5f)*2.f*fanToFilter*par("fanAmt")*fanDepth);
+        if(tgt==1)cut*=std::pow(2.f,depth*0.5f);
+        filter.set(sr,cut,par("res"));int ft=(int)par("ftype");
+        for(int i=0;i<n;++i){float lp,bp,hp;filter.tick(out[i],lp,bp,hp);out[i]=ft==0?lp:ft==1?bp:hp;}
+        eqLo.shelf(sr,200,par("eqLo"),false);eqMid.peak(sr,1200,1.f,par("eqMid"));eqHi.shelf(sr,5000,par("eqHi"),true);
+        for(int i=0;i<n;++i)out[i]=eqHi.tick(eqMid.tick(eqLo.tick(out[i])));}
+};
