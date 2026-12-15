@@ -2,216 +2,223 @@
 #include <JuceHeader.h>
 #include "Ui.h"
 
-// Helper struct for drawing biomechanical elements
-struct BioDraw {
-    static void drawVentKnob(juce::Graphics& g, juce::Rectangle<float> bounds, float value, const juce::Colour& accent, const juce::Colour& glow) {
-        auto center = bounds.getCentre();
-        float radius = bounds.getWidth() * 0.4f;
-        
-        // 1. Outer Ring (Mechanical Housing)
-        g.setColour(accent.withAlpha(0.3f));
-        g.fillEllipse(bounds.reduced(radius * 0.1f));
-        
-        // 2. Inner Dark Core
-        g.setColour(juce::Colours::black);
-        g.fillEllipse(bounds.reduced(radius * 0.6f));
-        
-        // 3. Ribbed Structure (The "Bone" Look)
-        int ribs = 12;
-        for(int i=0; i<ribs; ++i) {
-            float angle = juce::MathConstants<float>::pi * 2 * i / ribs;
-            float x1 = center.x + std::cos(angle) * radius * 0.7f;
-            float y1 = center.y + std::sin(angle) * radius * 0.7f;
-            float x2 = center.x + std::cos(angle) * radius * 0.95f;
-            float y2 = center.y + std::sin(angle) * radius * 0.95f;
-            
-            g.setColour(accent.withAlpha(0.5f));
-            g.drawLine(x1, y1, x2, y2, 1.5f);
-        }
-        
-        // 4. Value Indicator Arc (Glowing Energy Flow)
-        float startAngle = -juce::MathConstants<float>::halfPi;
-        float endAngle = startAngle + (value * juce::MathConstants<float>::twoPi * 0.75f); // 270 degree range
-        
-        juce::Path arc;
-        arc.addArc(center.x - radius, center.y - radius, radius*2, radius*2, startAngle, endAngle);
-        
-        // Glow Layer
-        g.setColour(glow.withAlpha(0.6f));
-        g.strokePath(arc, juce::PathStrokeType(8.0f, juce::PathStrokeType::curved));
-        
-        // Sharp Layer
-        g.setColour(glow);
-        g.strokePath(arc, juce::PathStrokeType(2.0f, juce::PathStrokeType::curved));
-        
-        // Center Dot
-        g.setColour(glow);
-        g.fillEllipse(juce::Rectangle<float>(center.x-3, center.y-3, 6, 6));
-    }
-
-    static void drawScanlines(juce::Graphics& g, juce::Rectangle<int> bounds) {
-        g.setColour(juce::Colours::white.withAlpha(0.03f));
-        for(int y=bounds.getY(); y<bounds.getBottom(); y+=2) {
-            g.fillRect(bounds.getX(), y, bounds.getWidth(), 1);
-        }
-    }
-    
-    static void drawHexGrid(juce::Graphics& g, juce::Rectangle<int> bounds, const juce::Colour& color) {
-        g.setColour(color.withAlpha(0.1f));
-        float hexSize = 20.0f;
-        for(float y=bounds.getY(); y<bounds.getBottom(); y+=hexSize*1.5f) {
-            for(float x=bounds.getX(); x<bounds.getRight(); x+=hexSize*sqrt(3)) {
-                float offset = ((int)(y/hexSize)%2==0) ? 0 : hexSize*sqrt(3)/2;
-                g.drawPolygon({x+offset, y, x+offset+hexSize, y-hexSize/2, x+offset+hexSize*2, y, x+offset+hexSize*2, y+hexSize, x+offset+hexSize, y+hexSize*1.5f, x+offset, y+hexSize}, 1.0f);
-            }
-        }
-    }
-};
+class TurbineProcessor;
 
 struct TurbineEditor : public juce::AudioProcessorEditor, public juce::Timer {
     TurbineProcessor& proc;
     Skin skin;
-    float knobValue = 0.5f;
-    float breathValue = 0.5f;
     
-    // Components for interaction
-    std::unique_ptr<juce::Slider> fanSpeedSlider;
-    std::unique_ptr<juce::Slider> breathSlider;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> fanAtt, breathAtt;
+    float animPhase = 0.0f;
+    float currentGlow = 0.0f;
+    float rmsLevel = 0.0f;
 
-    TurbineEditor(TurbineProcessor& p) : AudioProcessorEditor(&p), proc(p) {
-        setSize(900, 600); // Wider canvas for the art
+    std::unique_ptr<juce::Slider> fanSlider, breathSlider, pressSlider;
+    std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>> attachments;
+
+    TurbineEditor(TurbineProcessor& p) 
+        : AudioProcessorEditor(&p), proc(p) 
+    {
+        setSize(960, 640);
         setResizable(true, true);
         updateSkin();
         
-        // Initialize Sliders (Hidden behind custom paint)
-        fanSpeedSlider = std::make_unique<juce::Slider>();
-        fanSpeedSlider->setRange(0.0, 1.0, 0.01);
-        addAndMakeVisible(*fanSpeedSlider);
-        fanAtt = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(proc.apvts, P::fanSpeed, *fanSpeedSlider);
-        
-        breathSlider = std::make_unique<juce::Slider>();
-        breathSlider->setRange(0.0, 1.0, 0.01);
-        addAndMakeVisible(*breathSlider);
-        breathAtt = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(proc.apvts, P::breath, *breathSlider);
-        
-        startTimerHz(30);
+        auto createParamSlider = [&](const char* paramId) {
+            auto slider = std::make_unique<juce::Slider>();
+            slider->setRange(0.0, 1.0, 0.001);
+            slider->setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
+            slider->setTextBoxStyle(juce::Slider::NoTextBox, true, 0, 0);
+            addAndMakeVisible(*slider);
+            auto att = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(proc.apvts, paramId, *slider);
+            attachments.push_back(std::move(att));
+            return slider;
+        };
+
+        fanSlider = createParamSlider(P::fanSpeed);
+        breathSlider = createParamSlider(P::breath);
+        pressSlider = createParamSlider(P::airPressure);
+
+        startTimerHz(60);
     }
 
     void updateSkin() {
-        skin = makeSkin((int)proc.apvts.getRawParameterValue(P::skin)->load());
+        int skinIdx = (int)proc.apvts.getRawParameterValue(P::skin)->load();
+        skin = makeSkin(skinIdx);
     }
 
     void timerCallback() override {
-        knobValue = fanSpeedSlider->getValue();
-        breathValue = breathSlider->getValue();
+        float fs = fanSlider->getValue();
+        float bp = breathSlider->getValue();
+        float ap = pressSlider->getValue();
+        
+        rmsLevel = (fs * 0.4f + bp * 0.3f + ap * 0.3f) * 0.8f; 
+        currentGlow += (rmsLevel - currentGlow) * 0.1f;
+        animPhase += 0.02f + (fs * 0.1f);
+        
         updateSkin();
         repaint();
     }
 
     void paint(juce::Graphics& g) override {
-        // 1. Deep Void Background with Radial Gradient
-        auto bgRect = getLocalBounds().toFloat();
-        g.setFillType(juce::FillType(bgRect, juce::GradientColors{{0.0f, skin.bg.darker(0.5f)}, {1.0f, skin.bg}}));
-        g.fillRect(bgRect);
+        auto bounds = getLocalBounds().toFloat();
         
-        // 2. Hex Grid Overlay (Technical Blueprint Feel)
-        BioDraw::drawHexGrid(g, getLocalBounds(), skin.line);
+        // 1. Dynamic Background Gradient
+        juce::ColourGradient grad(skin.bg.darker(1.5f), bounds.getCentreX(), bounds.getY(), 
+                                  skin.bg.darker(0.5f), bounds.getCentreX(), bounds.getBottom(), false);
+        g.setGradientFill(grad);
+        g.fillRect(bounds);
+
+        // 2. Technical Hex/Grid Mesh
+        drawTechGrid(g, bounds, skin.line.withAlpha(0.15f));
+
+        // 3. Central Biomechanical Turbine Core
+        auto coreArea = bounds.reduced(80.0f, 60.0f);
+        drawTurbineCore(g, coreArea, fanSlider->getValue(), breathSlider->getValue(), currentGlow);
+
+        // 4. Left Panel: Airflow Stats
+        auto leftPanel = bounds.removeFromLeft(200.0f).reduced(20.0f);
+        drawDataReadout(g, leftPanel.removeFromTop(80.0f), "AIRFLOW", fanSlider->getValue(), "%", skin.accent);
+        drawDataReadout(g, leftPanel.removeFromTop(80.0f), "PRESSURE", pressSlider->getValue(), "PSI", skin.glow);
+
+        // 5. Right Panel: Vox/Formant Visualizer
+        auto rightPanel = bounds.removeFromRight(200.0f).reduced(20.0f);
+        drawSpectrumBars(g, rightPanel, currentGlow, skin.lcd);
+
+        // 6. Bottom Control Deck
+        auto deck = bounds.removeFromBottom(180.0f);
+        drawControlDeck(g, deck, fanSlider->getValue(), breathSlider->getValue());
+
+        // 7. Scanline Overlay
+        drawScanlines(g, getLocalBounds(), 0.04f);
         
-        // 3. Main Title Block (Top Left)
-        auto titleArea = getLocalBounds().removeFromTop(80).removeFromLeft(300);
+        // 8. Header
+        g.setColour(skin.text);
+        g.setFont(juce::Font(juce::FontOptions("Consolas", 24.f, juce::Font::bold)));
+        g.drawText("TURBINES // PREDATOR CORE", getLocalBounds().removeFromTop(40).toFloat(), juce::Justification::topLeft);
+        
         g.setColour(skin.accent);
-        g.setFont(juce::Font(juce::FontOptions("Consolas", 40.f, juce::Font::bold)));
-        g.drawText("TURBINES", titleArea.removeFromTop(40), juce::Justification::left);
+        g.setFont(juce::Font(juce::FontOptions("Consolas", 12.f, juce::Font::plain)));
+        g.drawText("CRABCLAW AUDIO ENGINE v2.0", getLocalBounds().removeFromTop(40).removeFromBottom(20).toFloat(), juce::Justification::bottomRight);
+    }
+
+    void drawTechGrid(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour col) {
+        g.setColour(col);
+        float spacing = 40.0f;
+        for(float x = area.getX(); x < area.getRight(); x += spacing) 
+            g.drawLine(x, area.getY(), x, area.getBottom(), 0.5f);
+        for(float y = area.getY(); y < area.getBottom(); y += spacing) 
+            g.drawLine(area.getX(), y, area.getRight(), y, 0.5f);
+    }
+
+    void drawTurbineCore(juce::Graphics& g, juce::Rectangle<float> area, float speed, float breath, float glow) {
+        auto center = area.getCentre();
+        float maxR = area.getWidth() / 2.0f;
         
-        g.setColour(skin.text.withAlpha(0.7f));
-        g.setFont(juce::Font(juce::FontOptions("Consolas", 14.f, juce::Font::plain)));
-        g.drawText("BIOMECHANICAL AIRFLOW ENGINE", titleArea, juce::Justification::topLeft);
+        int blades = 8;
+        float rot = animPhase * speed * 2.0f;
         
-        // 4. Central Tornado Visualization (The Heart)
-        auto centerArea = getLocalBounds().reduced(100).removeFromMiddle(300);
-        if(centerArea.getWidth() > 0 && centerArea.getHeight() > 0) {
-            drawTornadoCore(g, centerArea.toFloat(), knobValue);
+        for(int i = 0; i < blades; ++i) {
+            float angle = rot + (juce::MathConstants<float>::twoPi * i / blades);
+            float rInner = maxR * 0.2f;
+            float rOuter = maxR * 0.8f * (1.0f - breath * 0.3f);
+            
+            juce::Path blade;
+            blade.startNewSubPath(center.x + std::cos(angle) * rInner, center.y + std::sin(angle) * rInner);
+            blade.lineTo(center.x + std::cos(angle + 0.2f) * rOuter, center.y + std::sin(angle + 0.2f) * rOuter);
+            blade.lineTo(center.x + std::cos(angle - 0.2f) * rOuter, center.y + std::sin(angle - 0.2f) * rOuter);
+            blade.closeSubPath();
+            
+            g.setColour(skin.panel.withAlpha(0.6f));
+            g.fillPath(blade);
+            g.setColour(skin.accent.withAlpha(0.8f));
+            g.strokePath(blade, juce::PathStrokeType(1.0f));
         }
         
-        // 5. Control Panel (Bottom Strip)
-        auto panelArea = getLocalBounds().removeFromBottom(150);
-        g.setColour(skin.panel.darker(0.2f));
-        g.fillRect(panelArea);
-        g.setColour(skin.line);
-        g.drawRect(panelArea, 1.0f);
+        float orbR = maxR * 0.15f * (1.0f + glow * 0.5f);
+        g.setColour(skin.glow.withAlpha(0.8f));
+        g.fillEllipse(juce::Rectangle<float>(center.x - orbR, center.y - orbR, orbR * 2.0f, orbR * 2.0f));
         
-        // Draw Knobs in Panel
-        int knobCount = 2;
-        int knobWidth = panelArea.getWidth() / (knobCount + 1);
-        for(int i=0; i<knobCount; ++i) {
-            auto knobRect = panelArea.reduced(knobWidth/2).removeFromLeft(knobWidth).reduced(20).toFloat();
-            float val = (i==0) ? knobValue : breathValue;
-            const char* label = (i==0) ? "FAN SPEED" : "BREATH PRESS";
-            
-            BioDraw::drawVentKnob(g, knobRect, val, skin.accent, skin.glow);
-            
-            g.setColour(skin.lcd);
-            g.setFont(juce::Font(juce::FontOptions("Consolas", 12.f, juce::Font::bold)));
-            g.drawText(label, knobRect.removeFromBottom(20), juce::Justification::centred);
-        }
-        
-        // 6. Scanlines Overlay (CRT Effect)
-        BioDraw::drawScanlines(g, getLocalBounds());
-        
-        // 7. Status LED (Top Right)
-        auto ledRect = getLocalBounds().removeFromRight(40).removeFromTop(40).reduced(10);
-        bool isActive = knobValue > 0.1f;
-        g.setColour(isActive ? skin.glow : skin.line.withAlpha(0.3f));
-        g.fillEllipse(ledRect);
-        if(isActive) {
-            g.setColour(skin.glow.withAlpha(0.5f));
-            g.fillEllipse(ledRect.expanded(5)); // Glow halo
+        g.setColour(skin.accent.withAlpha(glow));
+        g.drawEllipse(area.reduced(maxR * 0.1f), 3.0f);
+    }
+
+    void drawDataReadout(juce::Graphics& g, juce::Rectangle<float> area, const juce::String& label, float val, const juce::String& unit, juce::Colour col) {
+        g.setColour(skin.panel);
+        g.fillRect(area);
+        g.setColour(col);
+        g.setFont(juce::Font(juce::FontOptions("Consolas", 14.f, juce::Font::bold)));
+        g.drawText(label, area.reduced(5.0f), juce::Justification::topLeft);
+        g.setFont(juce::Font(juce::FontOptions("Consolas", 20.f, juce::Font::bold)));
+        g.drawText(juce::String::fromFloat(val, 2) + unit, area.reduced(5.0f), juce::Justification::bottomRight);
+    }
+
+    void drawSpectrumBars(juce::Graphics& g, juce::Rectangle<float> area, float energy, juce::Colour col) {
+        int bars = 16;
+        float barW = area.getWidth() / bars;
+        for(int i = 0; i < bars; ++i) {
+            float h = area.getHeight() * (energy * 0.5f + 0.1f * std::sin(animPhase + i));
+            g.setColour(col.withAlpha(0.3f + 0.7f * (h / area.getHeight())));
+            g.fillRect(area.getX() + i * barW, area.getBottom() - h, barW - 2.0f, h);
         }
     }
-    
-    void drawTornadoCore(juce::Graphics& g, juce::Rectangle<float> area, float speed) {
-        auto center = area.getCentre();
-        float maxRadius = area.getWidth() / 2.0f;
+
+    void drawControlDeck(juce::Graphics& g, juce::Rectangle<float> area, float fan, float breath) {
+        g.setColour(skin.panel.darker(0.2f));
+        g.fillRect(area);
+        g.setColour(skin.line);
+        g.drawRect(area, 1.0f);
         
-        // Dynamic Rotation based on speed
-        float rotationOffset = (float)juce::Time::getMillisecondCounterHiRes() * 0.001f * speed * 5.0f;
+        float knobSize = area.getHeight() * 0.6f;
+        float cx1 = area.getX() + area.getWidth() * 0.25f;
+        float cy = area.getCentreY();
         
-        // Draw multiple swirling layers
-        for(int layer=0; layer<5; ++layer) {
-            float layerRadius = maxRadius * (0.3f + layer * 0.15f);
-            float alpha = 0.1f + (layer * 0.1f);
-            float lineWidth = 2.0f + (layer * 0.5f);
-            
-            juce::Path spiral;
-            float points = 60;
-            for(int i=0; i<=points; ++i) {
-                float t = (float)i / points;
-                float angle = t * juce::MathConstants<float>::twoPi * 3.0f + rotationOffset + (layer * 0.5f);
-                float r = layerRadius * (1.0f - t * 0.5f); // Taper inward
-                
-                float x = center.x + std::cos(angle) * r;
-                float y = center.y + std::sin(angle) * r;
-                
-                if(i==0) spiral.startNewSubPath(x, y);
-                else spiral.lineTo(x, y);
-            }
-            
-            g.setColour(skin.accent.withAlpha(alpha));
-            g.strokePath(spiral, juce::PathStrokeType(lineWidth, juce::PathStrokeType::curved));
+        drawVentKnob(g, juce::Rectangle<float>(cx1 - knobSize / 2.0f, cy - knobSize / 2.0f, knobSize, knobSize), fan, "FAN SPEED");
+        
+        float cx2 = area.getX() + area.getWidth() * 0.75f;
+        drawVentKnob(g, juce::Rectangle<float>(cx2 - knobSize / 2.0f, cy - knobSize / 2.0f, knobSize, knobSize), breath, "BREATH PRESS");
+    }
+
+    void drawVentKnob(juce::Graphics& g, juce::Rectangle<float> b, float val, const juce::String& lbl) {
+        auto c = b.getCentre();
+        float r = b.getWidth() / 2.0f;
+        
+        g.setColour(skin.panel);
+        g.fillEllipse(b.reduced(r * 0.1f));
+        
+        for(int i = 0; i < 12; ++i) {
+            float a = juce::MathConstants<float>::twoPi * i / 12.0f;
+            g.setColour(skin.line.withAlpha(0.5f));
+            g.drawLine(c.x + std::cos(a) * r * 0.6f, c.y + std::sin(a) * r * 0.6f, 
+                       c.x + std::cos(a) * r * 0.9f, c.y + std::sin(a) * r * 0.9f, 2.0f);
         }
         
-        // Core Glow
-        g.setColour(skin.glow.withAlpha(0.8f));
-        g.fillEllipse(juce::Rectangle<float>(center.x-10, center.y-10, 20, 20));
+        float startA = -juce::MathConstants<float>::halfPi;
+        float endA = startA + val * juce::MathConstants<float>::twoPi * 0.75f;
+        juce::Path arc;
+        arc.addArc(c.x - r * 0.8f, c.y - r * 0.8f, r * 1.6f, r * 1.6f, startA, endA);
+        g.setColour(skin.glow);
+        g.strokePath(arc, juce::PathStrokeType(4.0f));
+        
+        g.setColour(skin.text);
+        g.setFont(juce::Font(juce::FontOptions("Consolas", 10.f, juce::Font::bold)));
+        g.drawText(lbl, b.removeFromBottom(20.0f), juce::Justification::centred);
+    }
+
+    void drawScanlines(juce::Graphics& g, juce::Rectangle<int> bounds, float alpha) {
+        g.setColour(juce::Colours::black.withAlpha(alpha));
+        for(int y = 0; y < bounds.getHeight(); y += 2) {
+            g.fillRect(bounds.getX(), bounds.getY() + y, bounds.getWidth(), 1);
+        }
     }
 
     void resized() override {
-        // Position invisible sliders over the visual knobs for interaction
-        auto panelArea = getLocalBounds().removeFromBottom(150);
-        int knobWidth = panelArea.getWidth() / 3;
+        auto deck = getLocalBounds().removeFromBottom(180).toFloat();
+        float knobSize = deck.getHeight() * 0.6f;
         
-        fanSpeedSlider->setBounds(panelArea.reduced(knobWidth/2).removeFromLeft(knobWidth).reduced(20));
-        breathSlider->setBounds(panelArea.reduced(knobWidth/2).removeFromLeft(knobWidth).reduced(20));
+        float cx1 = deck.getX() + deck.getWidth() * 0.25f;
+        float cy = deck.getCentreY();
+        fanSlider->setBounds(juce::Rectangle<int>(cx1 - knobSize/2, cy - knobSize/2, knobSize, knobSize));
+        
+        float cx2 = deck.getX() + deck.getWidth() * 0.75f;
+        breathSlider->setBounds(juce::Rectangle<int>(cx2 - knobSize/2, cy - knobSize/2, knobSize, knobSize));
     }
 };
