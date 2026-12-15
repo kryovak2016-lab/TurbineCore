@@ -66,8 +66,8 @@ struct TurbineEditor : public juce::AudioProcessorEditor, public juce::Timer {
 
         // 2. Scanline Overlay (CRT / Night Vision)
         g.setColour(juce::Colours::black.withAlpha(0.15f));
-        for(int y = 0; y < bounds.getHeight(); y += 2) {
-            g.fillRect(bounds.getX(), bounds.getY() + y, bounds.getWidth(), 1);
+        for(int y = 0; y < (int)bounds.getHeight(); y += 2) {
+            g.fillRect(bounds.getX(), bounds.getY() + y, bounds.getWidth(), 1.0f);
         }
 
         // 3. Night Vision Corner Brackets
@@ -215,9 +215,9 @@ struct TurbineEditor : public juce::AudioProcessorEditor, public juce::Timer {
         float cy = deck.getCentreY();
         
         float cx1 = deck.getX() + deck.getWidth() * 0.3f;
-        fanSlider->setBounds(juce::Rectangle<int>(cx1 - knobSize/2, cy - knobSize/2, knobSize, knobSize));
+        fanSlider->setBounds(juce::Rectangle<int>((int)(cx1 - knobSize/2), (int)(cy - knobSize/2), (int)knobSize, (int)knobSize));
         
         float cx2 = deck.getX() + deck.getWidth() * 0.7f;
-        breathSlider->setBounds(juce::Rectangle<int>(cx2 - knobSize/2, cy - knobSize/2, knobSize, knobSize));
+        breathSlider->setBounds(juce::Rectangle<int>((int)(cx2 - knobSize/2), (int)(cy - knobSize/2), (int)knobSize, (int)knobSize));
     }
 };
