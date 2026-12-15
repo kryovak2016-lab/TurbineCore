@@ -40,7 +40,7 @@ inline std::shared_ptr<Instrument> loadSfz(const juce::File& sfz,juce::AudioForm
         else if(k=="pitch_keycenter")reg.root=noteNum(v);
         else if(k=="lovel")reg.loVel=v.getIntValue();else if(k=="hivel")reg.hiVel=v.getIntValue();
         else if(k=="tune")reg.tune=v.getFloatValue()/100.f;
-        else if(k=="volume")reg.gain=dsp::db2gain(v.getFloatValue());
+        else if(k=="volume")reg.gain=turbine_dsp::db2gain(v.getFloatValue());
         else if(k=="loop_mode")reg.loop=(v=="loop_continuous"||v=="loop_sustain");
         else if(k=="loop_start")reg.loopStart=v.getIntValue();
         else if(k=="loop_end")reg.loopEnd=v.getIntValue();}
@@ -49,7 +49,7 @@ inline std::shared_ptr<Instrument> loadSfz(const juce::File& sfz,juce::AudioForm
     return inst;}
 struct Voice{
     std::shared_ptr<const Instrument> inst;const Region* reg=nullptr;
-    double pos=0,rate=1;int note=0;float vel=1;dsp::Adsr env;bool playing=false;
+    double pos=0,rate=1;int note=0;float vel=1;turbine_dsp::Adsr env;bool playing=false;
     bool isModel=false;int family=0;ModelFlute mf;
     void start(std::shared_ptr<const Instrument> i,const Region* r,int n,float v,
                float pitchSt,float sr,float A,float D,float S,float R,float velBoost){
@@ -77,7 +77,7 @@ struct Layer{
     static constexpr int maxVoices=16;Voice voices[maxVoices];
     juce::SpinLock lock;std::shared_ptr<const Instrument> inst;juce::String instPath;
     std::map<juce::String,std::atomic<float>*> rp;
-    dsp::SVF filter;turbine_dsp::Biquad eqLo,eqMid,eqHi;dsp::Lfo lfo;float sr=44100;
+    turbine_dsp::SVF filter;turbine_dsp::Biquad eqLo,eqMid,eqHi;turbine_dsp::Lfo lfo;float sr=44100;
     void bind(P::APVTS& a,int i){
         for(auto* k:{"on","src","vol","pan","pitch","atk","dec","sus","rel","cut","res","ftype",
                      "eqLo","eqMid","eqHi","lfoRate","lfoSync","lfoDiv","lfoWave","lfoDepth",
@@ -96,33 +96,4 @@ struct Layer{
         {juce::SpinLock::ScopedTryLockType tl(lock);if(tl.isLocked())cur=inst;}
         if(!cur)return;
         const Region* best=nullptr;
-        for(auto& r:cur->regions)if(n>=r.loKey&&n<=r.hiKey&&(int)ev>=r.loVel&&(int)ev<=r.hiVel){best=&r;break;}
-        if(!best)return;
-        slot->start(cur,best,n,ev/127.f,par("pitch"),sr,par("atk"),par("dec"),par("sus"),par("rel"),1.f);}
-    void noteOff(int n){for(auto& v:voices)if(v.playing&&v.note==n)v.env.off();}
-    void allOff(){for(auto& v:voices)v.env.off();}
-    void render(float* out,int n,float breath,const float* fanMod,float bpm,float fanDepth,float fanToFilter){
-        if(par("on")<0.5f){std::fill(out,out+n,0.f);return;}
-        for(int i=0;i<n;++i){
-            float s=0;float mb=breath*(1.f-par("fanAmt")*fanDepth*(1.f-fanMod[i]));
-            for(auto& v:voices)if(v.playing)s+=v.tick(0,mb,fanMod[i]);
-            out[i]=s;}
-        float lfoHz=par("lfoSync")>0.5f?(bpm/60.f)/P::divBeats[(int)par("lfoDiv")]:par("lfoRate");
-        float depth=par("lfoDepth");int wave=(int)par("lfoWave"),tgt=(int)par("lfoTarget");
-        float ampBase=dsp::db2gain(par("vol"));
-        float breathGain=1.f-par("breathAmt")*(1.f-breath)*0.8f;
-        for(int i=0;i<n;++i){
-            float l=lfo.tick(lfoHz/sr,wave)*depth;
-            float fanGain=1.f-par("fanAmt")*fanDepth*(1.f-fanMod[i]);
-            float g=ampBase*breathGain*fanGain;
-            if(tgt==0)g*=1.f+0.5f*l;
-            out[i]*=g;}
-        float cut=par("cut");
-        cut*=std::pow(2.f,par("breathAmt")*breath*0.75f);
-        cut*=std::pow(2.f,(fanMod[n/2]-0.5f)*2.f*fanToFilter*par("fanAmt")*fanDepth);
-        if(tgt==1)cut*=std::pow(2.f,depth*0.5f);
-        filter.set(sr,cut,par("res"));int ft=(int)par("ftype");
-        for(int i=0;i<n;++i){float lp,bp,hp;filter.tick(out[i],lp,bp,hp);out[i]=ft==0?lp:ft==1?bp:hp;}
-        eqLo.shelf(sr,200,par("eqLo"),false);eqMid.peak(sr,1200,1.f,par("eqMid"));eqHi.shelf(sr,5000,par("eqHi"),true);
-        for(int i=0;i<n;++i)out[i]=eqHi.tick(eqMid.tick(eqLo.tick(out[i])));}
-};
+        for(auto& r:
