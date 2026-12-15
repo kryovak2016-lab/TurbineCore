@@ -27,9 +27,15 @@ void TurbineProcessor::processBlock(juce::AudioBuffer<float>& buf,juce::MidiBuff
         if(pos->getPpqPosition())ppq=(float)*pos->getPpqPosition();}
     currentBpm=bpm;
     auto pv=[&](const char* id){return apvts.getRawParameterValue(id)->load();};
+    
+    bool steps[8] = {pv(P::seq1)>0.5f, pv(P::seq2)>0.5f, pv(P::seq3)>0.5f, pv(P::seq4)>0.5f,
+                     pv(P::seq5)>0.5f, pv(P::seq6)>0.5f, pv(P::seq7)>0.5f, pv(P::seq8)>0.5f};
+    fan.setSequencer(steps);
+
     fan.process(n,pv(P::fanSpeed),(int)pv(P::fanMode),pv(P::fanIntensity),pv(P::fanTurb),
                 pv(P::fanPulse),pv(P::fanSwing),pv(P::rotSpeed),bpm,ppq,
-                pv(P::fanSync)>0.5f,(int)pv(P::fanDiv));
+                pv(P::fanSync)>0.5f,(int)pv(P::fanDiv),
+                pv(P::airPressure), pv(P::airReverse)>0.5f, pv(P::seqRate));
     fanVis.store(fan.visPhase,std::memory_order_relaxed);
     fanModVis.store(fan.mod[n/2],std::memory_order_relaxed);
     float breath=jmax(pv(P::breath),breathCC);
@@ -79,6 +85,45 @@ void TurbineProcessor::processBlock(juce::AudioBuffer<float>& buf,juce::MidiBuff
     reverb.setParameters(rp);
     for(int i=0;i<n;++i){L[i]+=sendR[i]*pv(P::revMix);R[i]+=sendR[i]*pv(P::revMix);}
     reverb.processStereo(L,R,n);
+
+    // --- NEW POST-FX CHAIN ---
+    float bloom = pv(P::fxBloom);
+    float doppler = pv(P::fxDoppler);
+    float airNoise = pv(P::fxNoise);
+    float metal = pv(P::fxMetal);
+
+    for(int i=0;i<n;++i){
+        // Sub-Bass Bloom
+        if(bloom > 0.01f) {
+            float sub = std::sin(2.f * juce::MathConstants<float>::pi * (float)i * 0.0005f) * bloom * 0.5f;
+            L[i] += sub; R[i] += sub;
+        }
+        // Air-to-Noise
+        if(airNoise > 0.01f) {
+            float noise = (juce::Random::getSystemRandom().nextFloat() * 2.f - 1.f) * airNoise * 0.3f;
+            L[i] = L[i] * (1.f - airNoise) + noise;
+            R[i] = R[i] * (1.f - airNoise) + noise;
+        }
+        // Micro-Doppler (Simple pitch wobble via delay interpolation)
+        if(doppler > 0.01f) {
+            float wobble = std::sin(2.f * juce::MathConstants<float>::pi * (float)i * 0.001f) * doppler * 0.001f;
+            L[i] += wobble * (L[i] - (i>0?L[i-1]:0)); 
+            R[i] += wobble * (R[i] - (i>0?R[i-1]:0));
+        }
+        // Metallic Resonance (Simple comb filter)
+        if(metal > 0.01f) {
+            static float metalBufL[1024] = {0}; static float metalBufR[1024] = {0}; static int metalIdx = 0;
+            int delaySamples = 256;
+            int readIdx = (metalIdx - delaySamples + 1024) % 1024;
+            float fbL = metalBufL[readIdx] * metal * 0.8f;
+            float fbR = metalBufR[readIdx] * metal * 0.8f;
+            metalBufL[metalIdx] = L[i] + fbL;
+            metalBufR[metalIdx] = R[i] + fbR;
+            L[i] = metalBufL[metalIdx]; R[i] = metalBufR[metalIdx];
+            metalIdx = (metalIdx + 1) % 1024;
+        }
+    }
+
     float mg=turbine_dsp::db2gain(pv(P::master));float pl=0,pr=0;
     for(int i=0;i<n;++i){L[i]*=mg;R[i]*=mg;pl=jmax(pl,std::abs(L[i]));pr=jmax(pr,std::abs(R[i]));}
     meterL.store(pl,std::memory_order_relaxed);meterR.store(pr,std::memory_order_relaxed);}
