@@ -8,9 +8,6 @@ struct TurbineEditor : public juce::AudioProcessorEditor, public juce::Timer {
     TurbineLnF lnf;
     juce::Label title;
     juce::Label tagline;
-    juce::TextButton loadInst{"LOAD SFZ"};
-    juce::TextButton loadVox{"LOAD VOCAL"};
-    std::unique_ptr<juce::FileChooser> chooser;
     std::unique_ptr<FanComponent> fan;
     std::unique_ptr<Meters> meters;
     std::unique_ptr<PresetBrowser> browser;
