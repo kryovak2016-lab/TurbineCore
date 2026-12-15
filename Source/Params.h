@@ -62,11 +62,29 @@ inline constexpr const char* rangeLo="rangeLo";
 inline constexpr const char* rangeHi="rangeHi";
 inline constexpr const char* voxFanAmt="voxFanAmt";
 inline constexpr const char* voxFanBands="voxFanBands";
+
+// AIRFLOW ENGINE PARAMS
+inline constexpr const char* seq1="seq1"; inline constexpr const char* seq2="seq2";
+inline constexpr const char* seq3="seq3"; inline constexpr const char* seq4="seq4";
+inline constexpr const char* seq5="seq5"; inline constexpr const char* seq6="seq6";
+inline constexpr const char* seq7="seq7"; inline constexpr const char* seq8="seq8";
+inline constexpr const char* seqRate="seqRate";
+inline constexpr const char* airPressure="airPressure";
+inline constexpr const char* airReverse="airReverse";
+inline constexpr const char* modPitch="modPitch";
+inline constexpr const char* modFilter="modFilter";
+
+// NEW POST-FX PARAMS
+inline constexpr const char* fxBloom="fxBloom";
+inline constexpr const char* fxDoppler="fxDoppler";
+inline constexpr const char* fxNoise="fxNoise";
+inline constexpr const char* fxMetal="fxMetal";
+
 inline juce::String L(int i,const char* s){ return "L"+juce::String(i)+"_"+s; }
 inline juce::String band(int i){ return "band"+juce::String(i); }
 inline const juce::StringArray divNames{"1/32","1/16","1/8","1/8T","1/4","1/4T","1/2","1/1","2/1"};
 inline const float divBeats[]{0.125f,0.25f,0.5f,1.f/3.f,1.f,2.f/3.f,2.f,4.f,8.f};
-inline const juce::StringArray fanModes{"Smooth","Pulse","Burst","Flutter","Tremble","Stutter","Turbulence"};
+inline const juce::StringArray fanModes{"Smooth","Pulse","Burst","Flutter","Tremble","Stutter","Turbulence","Misfire","Afterburner","Pressure","Dual Rotor","Breath","Runaway"};
 inline const juce::StringArray lfoWaves{"Sine","Triangle","Saw","Square","S+H"};
 inline const juce::StringArray lfoTargets{"Amp","Filter","Pitch","Pan"};
 inline const juce::StringArray skins{"NIGHT OPS","THERMAL HUNTER","WHITE LAB"};
@@ -137,6 +155,22 @@ inline APVTS::ParameterLayout layout(){
     F(humanize,"Humanise",0,1,0.2f); F(formComp,"Formant Comp",0,1,0.5f);
     I(rangeLo,"Pitch Range Lo",36,96,45); I(rangeHi,"Pitch Range Hi",36,96,84);
     F(voxFanAmt,"Vox Fan Amt",0,1,0.4f); F(voxFanBands,"Fan > Bands",0,1,0.3f);
+
+    // AIRFLOW ENGINE PARAMS
+    B(seq1,"Seq 1",true); B(seq2,"Seq 2",false); B(seq3,"Seq 3",true); B(seq4,"Seq 4",false);
+    B(seq5,"Seq 5",true); B(seq6,"Seq 6",true); B(seq7,"Seq 7",false); B(seq8,"Seq 8",true);
+    F(seqRate,"Seq Rate",0.1f,4,1,0.5f,"x");
+    F(airPressure,"Air Pressure",0,1,0.8f);
+    B(airReverse,"Reverse Air",false);
+    F(modPitch,"Fan > Pitch",0,1,0.3f);
+    F(modFilter,"Fan > Filter",0,1,0.5f);
+
+    // POST-FX PARAMS
+    F(fxBloom,"Sub-Bass Bloom",0,1,0);
+    F(fxDoppler,"Micro-Doppler",0,1,0);
+    F(fxNoise,"Air-to-Noise",0,1,0);
+    F(fxMetal,"Metallic Res",0,1,0);
+
     return {p.begin(),p.end()};
 }
 } // namespace P
