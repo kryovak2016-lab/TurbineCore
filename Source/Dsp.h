@@ -116,4 +116,4 @@ struct RhythmGate{
         smooth+=(g-smooth)*0.02f;
         float m=1.f-depth+depth*smooth;L*=m;R*=m;}
 };
-} // namespace dsp
+} // namespace turbine_dsp
