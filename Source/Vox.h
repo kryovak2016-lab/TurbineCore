@@ -17,7 +17,7 @@ inline std::shared_ptr<VoxSample> loadVocal(const juce::File& f,juce::AudioForma
 struct Vocoder{
     static constexpr int NB=12;
     const float freqs[NB]={120,200,320,450,630,850,1150,1600,2200,3000,4200,6000};
-    dsp::Biquad modF[NB],carF[NB],mouth[3];float env[NB]={0};
+    turbine_dsp::Biquad modF[NB],carF[NB],mouth[3];float env[NB]={0};
     std::array<std::atomic<float>,NB> uiEnv{};
     float sr=44100;juce::Random rnd;
     struct CN{int note=0;bool on=false;float ph=0;};CN notes[8];
@@ -39,7 +39,7 @@ struct Vocoder{
         if(talkbox)c=mouth[2].tick(mouth[1].tick(mouth[0].tick(c)));
         float out=0;
         for(int i=0;i<NB;++i){
-            float fi=clampf((float)i+formantShift,0.f,(float)NB-1);
+            float fi=turbine_dsp::clampf((float)i+formantShift,0.f,(float)NB-1);
             int i0=(int)fi,i1=jmin(i0+1,NB-1);float f=fi-i0;
             float mE=std::abs(modF[i0].tick(vocal))*(1-f)+std::abs(modF[i1].tick(vocal))*f;
             env[i]+=(mE-env[i])*(mE>env[i]?0.35f:relCoef);
@@ -53,7 +53,7 @@ struct Vocoder{
 struct PitchCorrect{
     std::vector<float> ring,shiftBuf;int w=0,sw=0;float sr=44100;
     float ph1=0,ph2=0.5f,ratioSm=1,f0=0;int sinceDetect=0;juce::Random rnd;float drift=0;
-    dsp::Biquad pre,post;
+    turbine_dsp::Biquad pre,post;
     void prepare(double s){sr=(float)s;ring.assign(4096,0);shiftBuf.assign(8192,0);w=sw=0;}
     float detect(){
         const int N=1024;float best=0;int bestLag=0;
@@ -101,7 +101,7 @@ struct PitchCorrect{
 };
 struct VoxEngine{
     juce::SpinLock lock;std::shared_ptr<VoxSample> sample;
-    double pos=0;bool playing=false;dsp::Adsr env;
+    double pos=0;bool playing=false;turbine_dsp::Adsr env;
     Vocoder voc;PitchCorrect pc;float sr=44100;
     std::atomic<double> uiPos{0};
     std::map<juce::String,std::atomic<float>*> rp;
@@ -125,10 +125,10 @@ struct VoxEngine{
         int len=s->buf.getNumSamples();
         float st=par("voxStart")*len,en=jmax(par("voxEnd")*len,st+16);
         bool loop=par("voxLoop")>0.5f;int mode=(int)par("voxMode");
-        float bandG[12];for(int i=0;i<12;++i)bandG[i]=dsp::db2gain(par(P::band(i)));
+        float bandG[12];for(int i=0;i<12;++i)bandG[i]=turbine_dsp::db2gain(par(P::band(i)));
         voc.setFormantFilters(false);
         float relCoef=1.f-std::exp(-1.f/(par("vocRel")*sr));
-        float mix=par("vocMix"),gain=dsp::db2gain(par("voxGain"));
+        float mix=par("vocMix"),gain=turbine_dsp::db2gain(par("voxGain"));
         float fanAmt=par("voxFanAmt"),fanBands=par("voxFanBands");
         auto* d=s->buf.getReadPointer(0);
         for(int i=0;i<n;++i){
