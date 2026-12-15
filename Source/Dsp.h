@@ -62,19 +62,37 @@ struct Lfo{
 struct FanEngine{
     std::vector<float> mod,gate;
     float phase=0,slowPhase=0,noise=0,shVal=1,shPhase=0,visPhase=0;
+    float phase2=0; // For Dual Rotor
+    float runawayInc=0; // For Runaway
+    float pressureRamp=0; // For Pressure Release
+    float stepTimer=0; int currentStep=0;
+    bool seqSteps[8]={true,false,true,false, true,true,false,true};
     juce::Random rnd;float sr=44100;
     void prepare(double sampleRate,int maxBlock){sr=(float)sampleRate;mod.resize(maxBlock);gate.resize(maxBlock);}
+    void setSequencer(bool* steps){for(int i=0;i<8;++i)seqSteps[i]=steps[i];}
     void process(int n,float rateHz,int mode,float intensity,float turb,float duty,
-                 float swing,float rot,float bpm,float ppq,bool sync,int div){
+                 float swing,float rot,float bpm,float ppq,bool sync,int div,
+                 float pressure,bool reverse,float seqRateMult){
         float beatsPerSec=bpm/60.f;
         float rate=sync?beatsPerSec/P::divBeats[div]:rateHz;
         float inc=rate/sr,slowInc=inc*0.25f;
+        float stepDuration = sync ? (60.0f / bpm) / (4.0f * seqRateMult) : (1.0f / (rateHz * seqRateMult));
+        
         for(int i=0;i<n;++i){
             phase+=inc;if(phase>=1)phase-=1;
             slowPhase+=slowInc;if(slowPhase>=1)slowPhase-=1;
+            
+            stepTimer += 1.0f/sr;
+            if(stepTimer >= stepDuration) {
+                stepTimer -= stepDuration;
+                currentStep = (currentStep + 1) % 8;
+            }
+            float seqVal = seqSteps[currentStep] ? 1.0f : 0.0f;
+
             float gph=phase;if((int)std::floor(phase*2.f)%2==1)gph=clampf(phase-swing*0.25f,0.f,1.f);
             float m=0;
             float blade=0.5f+0.5f*std::sin(2.f*juce::MathConstants<float>::pi*(phase*9.f*jmax(rot,0.05f)));
+            
             switch(mode){
                 case 0:m=0.85f+0.15f*std::sin(2.f*juce::MathConstants<float>::pi*slowPhase);break;
                 case 1:m=(gph<duty)?1.f:0.15f;break;
@@ -83,11 +101,44 @@ struct FanEngine{
                 case 4:m=0.5f+0.3f*std::sin(2.f*juce::MathConstants<float>::pi*phase)
                           +0.2f*std::sin(2.f*juce::MathConstants<float>::pi*phase*1.37f);break;
                 case 5:shPhase+=inc*2.f;if(shPhase>=1){shPhase-=1;shVal=rnd.nextFloat()<duty?1.f:0.05f;}m=shVal;break;
-                default:noise+=0.35f*(rnd.nextFloat()*2-1-noise);
-                        m=0.5f+0.3f*std::sin(2.f*juce::MathConstants<float>::pi*slowPhase)+0.5f*noise;break;}
+                case 6:noise+=0.35f*(rnd.nextFloat()*2-1-noise);
+                        m=0.5f+0.3f*std::sin(2.f*juce::MathConstants<float>::pi*slowPhase)+0.5f*noise;break;
+                // NEW ADVANCED MODES
+                case 7: // Misfire
+                    if(rnd.nextFloat() < 0.15f) phase -= inc * 2.f;
+                    m = 0.5f + 0.5f * std::sin(2.f * juce::MathConstants<float>::pi * phase);
+                    m += (rnd.nextFloat() - 0.5f) * 0.3f;
+                    break;
+                case 8: // Afterburner
+                    m = 0.8f + 0.2f * std::sin(2.f * juce::MathConstants<float>::pi * phase * 4.f);
+                    m += noise * 0.6f; // Harmonic intensity/distortion
+                    break;
+                case 9: // Pressure Release
+                    pressureRamp += 0.002f;
+                    if(pressureRamp > 1.f) { pressureRamp = 0.f; m = 0.f; noise = 0.9f; } // Sudden drop + noise burst
+                    else m = pressureRamp;
+                    noise *= 0.95f;
+                    break;
+                case 10: // Dual Rotor
+                    phase2 += inc * 1.37f; if(phase2>=1) phase2-=1;
+                    m = 0.5f * (std::sin(2.f * juce::MathConstants<float>::pi * phase) + std::sin(2.f * juce::MathConstants<float>::pi * phase2));
+                    break;
+                case 11: // Breath Cycle
+                    m = 0.5f + 0.5f * std::sin(2.f * juce::MathConstants<float>::pi * slowPhase * 0.5f);
+                    break;
+                case 12: // Turbine Runaway
+                    runawayInc += 0.00001f;
+                    if(runawayInc > 0.05f) runawayInc = 0.f;
+                    m = 0.5f + 0.5f * std::sin(2.f * juce::MathConstants<float>::pi * (phase + runawayInc * i));
+                    break;
+            }
             noise+=0.2f*(rnd.nextFloat()*2-1-noise);
             m=clampf(m*(1-turb)+(0.5f+0.5f*noise)*turb,0.f,1.f);
             m=1.f-intensity*(1.f-m);
+            
+            m = m * seqVal * pressure;
+            if(reverse) m = 1.0f - m;
+
             mod[i]=m;gate[i]=(gph<duty)?1.f:0.f;
             visPhase+=(rateHz*0.15f*jmax(rot,0.05f))/sr;if(visPhase>=1)visPhase-=1;
         }
