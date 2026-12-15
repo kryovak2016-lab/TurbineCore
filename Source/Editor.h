@@ -7,18 +7,11 @@ struct TurbineEditor : public juce::AudioProcessorEditor, public juce::Timer {
     Skin skin;
     TurbineLnF lnf;
     juce::Label title;
-    juce::Label tagline;
-    std::unique_ptr<FanComponent> fan;
-    std::unique_ptr<Meters> meters;
-    std::unique_ptr<PresetBrowser> browser;
-    std::unique_ptr<SkinLoader> loader;
-    std::unique_ptr<PillButton> bluePill;
-    std::unique_ptr<PillButton> redPill;
-    juce::uint32 nvFrame = 0;
+    juce::Slider fanSlider, breathSlider, masterSlider;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> fanAtt, breathAtt, masterAtt;
 
-    TurbineEditor(TurbineProcessor& p)
-        : AudioProcessorEditor(&p), proc(p) {
-        setSize(1280, 780);
+    TurbineEditor(TurbineProcessor& p) : AudioProcessorEditor(&p), proc(p) {
+        setSize(800, 400);
         setResizable(false, false);
         skin = makeSkin((int)proc.apvts.getRawParameterValue(P::skin)->load());
         lnf.skin = &skin;
@@ -29,83 +22,43 @@ struct TurbineEditor : public juce::AudioProcessorEditor, public juce::Timer {
         title.setJustificationType(juce::Justification::centred);
         addAndMakeVisible(title);
 
-        tagline.setText("Two engines. One seriously twisted instrument.", juce::dontSendNotification);
-        tagline.setFont(juce::Font(juce::FontOptions("Consolas", 12.f, juce::Font::italic)));
-        tagline.setJustificationType(juce::Justification::centred);
-        addAndMakeVisible(tagline);
+        // Fan Speed Knob
+        fanSlider.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
+        fanSlider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 80, 20);
+        addAndMakeVisible(fanSlider);
+        fanAtt = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(proc.apvts, P::fanSpeed, fanSlider);
 
-        fan = std::make_unique<FanComponent>(proc, &skin);
-        addAndMakeVisible(fan.get());
+        // Breath Knob
+        breathSlider.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
+        breathSlider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 80, 20);
+        addAndMakeVisible(breathSlider);
+        breathAtt = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(proc.apvts, P::breath, breathSlider);
 
-        meters = std::make_unique<Meters>(proc, &skin);
-        addAndMakeVisible(meters.get());
-
-        bluePill = std::make_unique<PillButton>(true, &skin, [this]{
-            int m = (int)proc.apvts.getRawParameterValue(P::voxMode)->load();
-            return m == 0 || m == 2;
-        });
-        addAndMakeVisible(bluePill.get());
-
-        redPill = std::make_unique<PillButton>(false, &skin, [this]{
-            int m = (int)proc.apvts.getRawParameterValue(P::voxMode)->load();
-            return m == 1 || m == 2;
-        });
-        addAndMakeVisible(redPill.get());
-
-        browser = std::make_unique<PresetBrowser>(proc, &skin);
-        addAndMakeVisible(browser.get());
-
-        loader = std::make_unique<SkinLoader>(proc, [this]{ applySkin(); });
-        addAndMakeVisible(loader.get());
+        // Master Knob
+        masterSlider.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
+        masterSlider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 80, 20);
+        addAndMakeVisible(masterSlider);
+        masterAtt = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(proc.apvts, P::master, masterSlider);
 
         startTimerHz(10);
     }
 
-    ~TurbineEditor() override {
-        setLookAndFeel(nullptr);
-    }
-
-    void applySkin() {
-        skin = makeSkin((int)proc.apvts.getRawParameterValue(P::skin)->load());
-        lnf.skin = &skin;
-        if (fan) fan->skin = &skin;
-        if (meters) meters->skin = &skin;
-        if (browser) browser->skin = &skin;
-        if (bluePill) bluePill->skin = &skin;
-        if (redPill) redPill->skin = &skin;
-        repaint();
-    }
-
-    void timerCallback() override {
-        nvFrame++;
-        int s = (int)proc.apvts.getRawParameterValue(P::skin)->load();
-        if (skin.name != makeSkin(s).name) applySkin();
-        if (bluePill) bluePill->repaint();
-        if (redPill) redPill->repaint();
-    }
+    ~TurbineEditor() override { setLookAndFeel(nullptr); }
+    void timerCallback() override { repaint(); }
 
     void paint(juce::Graphics& g) override {
         g.fillAll(skin.bg);
-        g.setColour(skin.panel);
-        g.fillRect(0, 0, getWidth(), 60);
-        g.setColour(skin.accent.withAlpha(0.5f));
-        g.fillRect(0, 59, getWidth(), 1);
+        g.setColour(skin.accent);
+        g.drawText("FAN SPEED", 150, 100, 100, 20, juce::Justification::centred);
+        g.drawText("BREATH", 350, 100, 100, 20, juce::Justification::centred);
+        g.drawText("MASTER", 550, 100, 100, 20, juce::Justification::centred);
         title.setColour(juce::Label::textColourId, skin.accent);
-        tagline.setColour(juce::Label::textColourId, skin.text.withAlpha(0.6f));
-    }
-
-    void paintOverChildren(juce::Graphics& g) override {
-        paintNV(g, getLocalBounds(), skin, nvFrame);
     }
 
     void resized() override {
         title.setBounds(0, 10, getWidth(), 40);
-        tagline.setBounds(0, 45, getWidth(), 20);
-        if (fan) fan->setBounds(40, 80, 400, 400);
-        if (meters) meters->setBounds(getWidth() - 80, 80, 60, 400);
-        if (bluePill) bluePill->setBounds(100, 520, 200, 80);
-        if (redPill) redPill->setBounds(340, 520, 200, 80);
-        if (browser) browser->setBounds(480, 80, getWidth() - 520, 300);
-        if (loader) loader->setBounds(40, 520, getWidth() - 80, 220);
+        fanSlider.setBounds(150, 120, 100, 100);
+        breathSlider.setBounds(350, 120, 100, 100);
+        masterSlider.setBounds(550, 120, 100, 100);
     }
 };
