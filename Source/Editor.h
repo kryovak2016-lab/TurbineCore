@@ -1197,7 +1197,7 @@ private:
                 for (int x = 0; x < 256; ++x)
                 {
                     const auto v = static_cast<juce::uint8>(r.nextInt(40));
-                    bd.setPixelColour(x, y, juce::Colour(v, v + 4, v).withAlpha(activeSkin == 2 ? 26 : 14));
+                    bd.setPixelColour(x, y, juce::Colour(v, v + 4, v).withAlpha(activeSkin == 2 ? 0.10f : 0.05f));
                 }
         }
         for (int ty = 0; ty < h; ty += 256)
