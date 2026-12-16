@@ -112,13 +112,14 @@ public:
     }
 
 private:
-    void timerCallback() override
-    {
-        // normalised 0..1 regardless of the parameter's real range
-        const float mn = (float) slPressure.getMinimum(), mx = (float) slPressure.getMaximum();
-        const float norm = (mx > mn) ? ((float) slPressure.getValue() - mn) / (mx - mn) : 0.0f;
-        fan.setPressure (norm);
-        repaint();
+       void timerCallback() override
+{
+    const float level = (levelSource != nullptr) ? levelSource->load() : 0.0f;
+    const float mn = (float) slPressure.getMinimum(), mx = (float) slPressure.getMaximum();
+    const float norm = (mx > mn) ? ((float) slPressure.getValue() - mn) / (mx - mn) : 0.0f;
+    fan.setPressure (juce::jmax (level, norm * 0.8f));   // audio wins, knob is the floor
+    repaint();
+}
     }
 
     void showPage (int page)
