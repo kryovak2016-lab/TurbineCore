@@ -15,3 +15,12 @@ private:
 
     int currentTab = 0;
     void switchTab(int tab);
+// In Editor.h, add a Timer to read atomic levels from Processor
+void timerCallback() override {
+    // Assuming your processor has: std::atomic<float> outputLevel;
+    float level = getProcessor().outputLevel.load();
+    fan.setPressure(level); 
+    
+    // Also update the UI sliders if needed
+    repaint();
+}
