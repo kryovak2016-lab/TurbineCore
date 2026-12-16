@@ -1,276 +1,178 @@
 #pragma once
-#include <juce_audio_processors/juce_audio_processors.h>
-#include <atomic>
-#include <set>
-#include "Ui.h"
-#include "Airflow.h"
 
-class TurbineCoreAudioProcessorEditor : public juce::AudioProcessorEditor,
-                                        private juce::Timer
+#include <JuceHeader.h>
+#include "Processor.h"
+#include <array>
+#include <memory>
+
+class TurbineCoreEditor final : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
-    std::atomic<float>* levelSource = nullptr;
-    turbine::AirflowState* airflowState = nullptr;
-
-    explicit TurbineCoreAudioProcessorEditor (juce::AudioProcessor& p)
-        : AudioProcessorEditor (&p), processor (p)
+    explicit TurbineCoreEditor(TurbineCoreAudioProcessor& p)
+        : AudioProcessorEditor(&p), processor(p)
     {
-        setLookAndFeel (&alienLaf);
+        setSize(960, 560);
 
-        addAndMakeVisible (bg);
-        addAndMakeVisible (fan);
-        addAndMakeVisible (seqGrid);
-
-        titleLabel.setText ("TURBINECORE", juce::dontSendNotification);
-        titleLabel.setFont (juce::Font (juce::Font::getDefaultMonospacedFontName(), 24.0f, juce::Font::bold));
-        titleLabel.setColour (juce::Label::textColourId, juce::Colour (0xff39ff5a));
-        addAndMakeVisible (titleLabel);
-        vstChip.setText ("VST3", juce::dontSendNotification);
-        vstChip.setFont (juce::Font (juce::Font::getDefaultMonospacedFontName(), 11.0f, juce::Font::plain));
-        vstChip.setColour (juce::Label::textColourId, juce::Colour (0xff54ff7a));
-        addAndMakeVisible (vstChip);
-
-        auto setupTab = [&] (juce::TextButton& b, const juce::String& name, int id)
+        addAndMakeVisible(skinSelector);
+        skinSelector.addItem("Predator Thermal Vision", 1);
+        skinSelector.addItem("Alien Cockpit (Burned Tech)", 2);
+        skinSelector.addItem("Cryo-Turbine Nexus", 3);
+        skinSelector.setSelectedId(1, juce::dontSendNotification);
+        skinSelector.onChange = [this]
         {
-            b.setButtonText (name);
-            b.setClickingTogglesState (true);
-            b.onClick = [this, id] { showPage (id); };
-            addAndMakeVisible (b);
-        };
-        setupTab (tabTurbine, "TURBINE ENGINE", 0);
-        setupTab (tabFX,      "FX MUTATION",    1);
-        setupTab (tabVox,     "VOX MATRIX",     2);
-
-        auto setupKnob = [&] (juce::Slider& s, const juce::String& name)
-        {
-            s.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
-            s.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 70, 20);
-            s.setName (name);
-            addAndMakeVisible (s);
-        };
-        setupKnob (slPressure, "AIR PRESSURE");
-        setupKnob (slFanSpeed, "FAN SPEED");
-        setupKnob (slDrive,    "DRIVE");
-        setupKnob (slReso,     "RESONANCE");
-        setupKnob (slReverb,   "TUNNEL REVERB");
-        setupKnob (slFormant,  "FORMANT SHIFT");
-
-        cbModel.addItemList ({ "BAMBOO", "PAN", "SHELL", "CLAY", "WOOD" }, 1);
-        cbFanMode.addItemList ({ "CONTINUOUS", "INTERMITTENT", "TURBO BURST",
-                                 "PRESSURE PULSE", "REVERSE THRUST", "STALL & RECOVER" }, 1);
-        addAndMakeVisible (cbModel);
-        addAndMakeVisible (cbFanMode);
-        lblModel.setText ("WIND MODEL", juce::dontSendNotification);
-        lblMode.setText ("FAN MODE", juce::dontSendNotification);
-        addAndMakeVisible (lblModel);
-        addAndMakeVisible (lblMode);
-
-        bluePill.setButtonText ("BLUE PILL / VOCODER");
-        redPill.setButtonText ("RED PILL / AUTO-TUNE");
-        bluePill.setClickingTogglesState (true);
-        redPill.setClickingTogglesState (true);
-        addAndMakeVisible (bluePill);
-        addAndMakeVisible (redPill);
-
-        seqGrid.onChange = [this] (int step, int value)
-        {
-            if (step >= 0 && step < 16)
-            {
-                seqSteps[(size_t) step] = value;
-                if (airflowState != nullptr)
-                    airflowState->steps[(size_t) step].store (value);
-            }
+            activeSkin = skinSelector.getSelectedId();
+            repaint();
         };
 
-        wireParameters();
-        setSize (950, 650);
-        showPage (0);
-        startTimerHz (30);
+        setupKnob(pressureKnob, "Pressure", "airflowPressure");
+        setupKnob(turbulenceKnob, "Turbulence", "turbulence");
+        setupKnob(breathKnob, "Breath", "breathNoise");
+        setupKnob(cutoffKnob, "Cutoff", "filterCutoff");
+        setupKnob(rpmKnob, "Fan RPM", "fanRpm");
+        setupKnob(driveKnob, "Drive", "pressureDist");
+        setupKnob(delayKnob, "Delay", "delayMix");
+        setupKnob(reverbKnob, "Reverb", "reverbMix");
+        setupKnob(masterKnob, "Master", "masterGain");
+
+        addAndMakeVisible(instrumentBox);
+        instrumentBox.addItemList({ "Bamboo Flute", "Pan Flute", "Clay Ocarina", "Wooden Flute", "Shell Horn", "Cryo Pipe" }, 1);
+        instrumentAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
+            processor.apvts, "instrument", instrumentBox);
+
+        addAndMakeVisible(fanModeBox);
+        fanModeBox.addItemList({ "Continuous", "Intermittent", "Turbo Burst", "Pressure Pulse", "Reverse Thrust", "Stall & Recover" }, 1);
+        fanAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
+            processor.apvts, "fanMode", fanModeBox);
+
+        startTimerHz(30);
     }
 
-    ~TurbineCoreAudioProcessorEditor() override
+    ~TurbineCoreEditor() override
     {
-        setLookAndFeel (nullptr);
         stopTimer();
     }
 
-    void paint (juce::Graphics& g) override { g.fillAll (juce::Colour (0xff040704)); }
+    void paint(juce::Graphics& g) override
+    {
+        const juce::Colour bg = (activeSkin == 1) ? juce::Colour(0xff040914)
+                              : (activeSkin == 2) ? juce::Colour(0xff110906)
+                                                  : juce::Colour(0xff08101c);
+        const juce::Colour accent = (activeSkin == 1) ? juce::Colour(0xffef4444)
+                                  : (activeSkin == 2) ? juce::Colour(0xfff97316)
+                                                      : juce::Colour(0xff38bdf8);
+
+        g.fillAll(bg);
+
+        g.setColour(accent.withAlpha(0.45f));
+        g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(6.0f), 10.0f, 1.5f);
+
+        g.setColour(juce::Colours::white);
+        g.setFont(juce::FontOptions(22.0f, juce::Font::bold));
+        g.drawText("TURBINE BY DR.KRYOVAK", 24, 18, 420, 30, juce::Justification::centredLeft);
+
+        const float cx = 145.0f;
+        const float cy = 225.0f;
+        const float r = 82.0f;
+        const float env = processor.getAirflowEngine().getCurrentPressureEnvelope();
+
+        g.setColour(accent.withAlpha(0.22f + env * 0.25f));
+        g.fillEllipse(cx - r, cy - r, r * 2.0f, r * 2.0f);
+        g.setColour(accent);
+        g.drawEllipse(cx - r, cy - r, r * 2.0f, r * 2.0f, 2.0f);
+
+        for (int i = 0; i < 10; ++i)
+        {
+            const float a = rotorAngle + static_cast<float>(i) * (juce::MathConstants<float>::twoPi / 10.0f);
+            const float x2 = cx + std::cos(a) * (r - 6.0f);
+            const float y2 = cy + std::sin(a) * (r - 6.0f);
+            g.drawLine(cx, cy, x2, y2, 2.2f);
+        }
+
+        const int curStep = processor.getAirflowEngine().getCurrentStepIndex();
+        for (int s = 0; s < 16; ++s)
+        {
+            const float bx = 24.0f + static_cast<float>(s) * 57.0f;
+            const float by = 485.0f;
+            g.setColour(s == curStep ? accent : accent.withAlpha(0.22f));
+            g.fillRoundedRectangle(bx, by, 50.0f, 44.0f, 5.0f);
+            g.setColour(juce::Colours::white);
+            g.setFont(juce::FontOptions(12.0f));
+            g.drawText("S" + juce::String(s + 1), static_cast<int>(bx), static_cast<int>(by), 50, 44, juce::Justification::centred);
+        }
+    }
 
     void resized() override
     {
-        bg.setBounds (getLocalBounds());
-        titleLabel.setBounds (24, 16, 260, 30);
-        vstChip.setBounds (26, 48, 60, 14);
+        skinSelector.setBounds(690, 18, 246, 28);
+        instrumentBox.setBounds(260, 82, 220, 30);
+        fanModeBox.setBounds(500, 82, 220, 30);
 
-        const int tabW = 180, tabH = 36;
-        const int startX = getWidth() / 2 - (tabW * 3 + 20) / 2;
-        tabTurbine.setBounds (startX, 20, tabW, tabH);
-        tabFX.setBounds (startX + tabW + 10, 20, tabW, tabH);
-        tabVox.setBounds (startX + (tabW + 10) * 2, 20, tabW, tabH);
+        const int startX = 260;
+        const int y1 = 140;
+        const int y2 = 290;
+        const int w = 115;
+        const int h = 125;
 
-        layoutPage();
+        pressureKnob.setBounds(startX + w * 0, y1, w, h);
+        turbulenceKnob.setBounds(startX + w * 1, y1, w, h);
+        breathKnob.setBounds(startX + w * 2, y1, w, h);
+        cutoffKnob.setBounds(startX + w * 3, y1, w, h);
+        rpmKnob.setBounds(startX + w * 4, y1, w, h);
+
+        driveKnob.setBounds(startX + w * 0, y2, w, h);
+        delayKnob.setBounds(startX + w * 1, y2, w, h);
+        reverbKnob.setBounds(startX + w * 2, y2, w, h);
+        masterKnob.setBounds(startX + w * 3, y2, w, h);
     }
 
 private:
+    struct KnobUnit : public juce::Component
+    {
+        juce::Slider slider;
+        juce::Label label;
+        std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> attachment;
+
+        void resized() override
+        {
+            label.setBounds(0, 0, getWidth(), 20);
+            slider.setBounds(0, 22, getWidth(), getHeight() - 22);
+        }
+    };
+
+    void setupKnob(KnobUnit& unit, const juce::String& title, const juce::String& paramId)
+    {
+        addAndMakeVisible(unit);
+        unit.addAndMakeVisible(unit.label);
+        unit.addAndMakeVisible(unit.slider);
+
+        unit.label.setText(title, juce::dontSendNotification);
+        unit.label.setJustificationType(juce::Justification::centred);
+        unit.label.setColour(juce::Label::textColourId, juce::Colours::lightgrey);
+
+        unit.slider.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
+        unit.slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 70, 18);
+        unit.attachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
+            processor.apvts, paramId, unit.slider);
+    }
+
     void timerCallback() override
     {
-        const float level = (levelSource != nullptr) ? levelSource->load() : 0.0f;
-        const float mn = (float) slPressure.getMinimum(), mx = (float) slPressure.getMaximum();
-        const float norm = (mx > mn) ? ((float) slPressure.getValue() - mn) / (mx - mn) : 0.0f;
-        fan.setPressure (juce::jmax (level, norm * 0.8f));
-
-        if (airflowState != nullptr)
-        {
-            airflowState->pressure.store (norm);
-            airflowState->mode.store (juce::jmax (0, cbFanMode.getSelectedId() - 1));
-        }
+        rotorAngle += 0.14f + processor.getAirflowEngine().getCurrentPressureEnvelope() * 0.2f;
         repaint();
     }
 
-    void showPage (int page)
-    {
-        currentPage = page;
-        tabTurbine.setToggleState (page == 0, juce::dontSendNotification);
-        tabFX.setToggleState (page == 1, juce::dontSendNotification);
-        tabVox.setToggleState (page == 2, juce::dontSendNotification);
-        layoutPage();
-    }
+    TurbineCoreAudioProcessor& processor;
+    int activeSkin = 1;
+    float rotorAngle = 0.0f;
 
-    void layoutPage()
-    {
-        const bool t = (currentPage == 0), f = (currentPage == 1), v = (currentPage == 2);
-        fan.setVisible (t);        seqGrid.setVisible (t);
-        slPressure.setVisible (t); slFanSpeed.setVisible (t);
-        cbModel.setVisible (t);    cbFanMode.setVisible (t);
-        lblModel.setVisible (t);   lblMode.setVisible (t);
-        slDrive.setVisible (f);    slReso.setVisible (f);   slReverb.setVisible (f);
-        bluePill.setVisible (v);   redPill.setVisible (v);  slFormant.setVisible (v);
+    juce::ComboBox skinSelector;
+    juce::ComboBox instrumentBox;
+    juce::ComboBox fanModeBox;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> instrumentAttachment;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> fanAttachment;
 
-        const int cy = 80;
-        if (t)
-        {
-            fan.setBounds (40, cy + 20, 260, 260);
-            seqGrid.setBounds (40, cy + 300, 450, 100);
-            lblModel.setBounds (550, cy + 20, 150, 20);   cbModel.setBounds (550, cy + 45, 150, 30);
-            lblMode.setBounds (550, cy + 90, 150, 20);    cbFanMode.setBounds (550, cy + 115, 150, 30);
-            slPressure.setBounds (750, cy + 20, 100, 140);
-            slFanSpeed.setBounds (750, cy + 180, 100, 140);
-        }
-        else if (f)
-        {
-            slDrive.setBounds (200, cy + 50, 120, 150);
-            slReso.setBounds (400, cy + 50, 120, 150);
-            slReverb.setBounds (600, cy + 50, 120, 150);
-        }
-        else
-        {
-            bluePill.setBounds (200, cy + 50, 200, 50);
-            redPill.setBounds (450, cy + 50, 200, 50);
-            slFormant.setBounds (350, cy + 150, 120, 150);
-        }
-    }
+    KnobUnit pressureKnob, turbulenceKnob, breathKnob, cutoffKnob, rpmKnob;
+    KnobUnit driveKnob, delayKnob, reverbKnob, masterKnob;
 
-    void wireParameters()
-    {
-        auto& params = processor.getParameters();
-        std::set<juce::AudioProcessorParameter*> used;
-        std::set<juce::Slider*> sDone;
-        std::set<juce::ComboBox*> cDone;
-        std::set<juce::Button*> bDone;
-
-        auto matches = [] (juce::AudioProcessorParameter* p, std::initializer_list<const char*> keys)
-        {
-            const auto id = p->getParameterID().toLowerCase();
-            const auto nm = p->getName (32).toLowerCase();
-            for (auto k : keys) if (id.contains (k) || nm.contains (k)) return true;
-            return false;
-        };
-        auto attachSlider = [&] (juce::Slider& s, std::initializer_list<const char*> keys)
-        {
-            for (auto* p : params)
-                if (! used.count (p) && matches (p, keys))
-                    if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (p))
-                    {
-                        attachments.add (new juce::SliderParameterAttachment (*rp, s, nullptr));
-                        used.insert (p); sDone.insert (&s);
-                        s.setName (rp->getName (24));
-                        return;
-                    }
-        };
-        attachSlider (slPressure, { "pressure", "air", "blow" });
-        attachSlider (slFanSpeed, { "fanspeed", "fan_speed", "speed", "rpm" });
-        attachSlider (slDrive,    { "drive", "dist" });
-        attachSlider (slReso,     { "reso", "res" });
-        attachSlider (slReverb,   { "reverb", "verb", "tunnel" });
-        attachSlider (slFormant,  { "formant" });
-
-        for (auto* p : params)
-        {
-            if (used.count (p)) continue;
-            if (auto* cp = dynamic_cast<juce::AudioParameterChoice*> (p))
-            {
-                if (! cDone.count (&cbModel) && matches (p, { "model", "flute", "layer", "instrument" }))
-                { comboAttachments.add (new juce::ComboBoxParameterAttachment (*cp, cbModel)); used.insert (p); cDone.insert (&cbModel); }
-                else if (! cDone.count (&cbFanMode) && matches (p, { "fanmode", "fan_mode", "mode", "flutter" }))
-                { comboAttachments.add (new juce::ComboBoxParameterAttachment (*cp, cbFanMode)); used.insert (p); cDone.insert (&cbFanMode); }
-            }
-            else if (auto* bp = dynamic_cast<juce::AudioParameterBool*> (p))
-            {
-                if (! bDone.count (&bluePill) && matches (p, { "vocoder", "blue" }))
-                { buttonAttachments.add (new juce::ButtonParameterAttachment (*bp, bluePill)); used.insert (p); bDone.insert (&bluePill); }
-                else if (! bDone.count (&redPill) && matches (p, { "tune", "red" }))
-                { buttonAttachments.add (new juce::ButtonParameterAttachment (*bp, redPill)); used.insert (p); bDone.insert (&redPill); }
-            }
-        }
-
-        juce::Slider* order[] = { &slPressure, &slFanSpeed, &slDrive, &slReso, &slReverb, &slFormant };
-        for (auto* s : order)
-        {
-            if (sDone.count (s)) continue;
-            for (auto* p : params)
-                if (! used.count (p))
-                    if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (p))
-                    {
-                        attachments.add (new juce::SliderParameterAttachment (*rp, *s, nullptr));
-                        used.insert (p); sDone.insert (s);
-                        s->setName (rp->getName (24));
-                        break;
-                    }
-        }
-        for (auto* c : { &cbModel, &cbFanMode })
-        {
-            if (cDone.count (c)) continue;
-            for (auto* p : params)
-                if (! used.count (p))
-                    if (auto* cp = dynamic_cast<juce::AudioParameterChoice*> (p))
-                    { comboAttachments.add (new juce::ComboBoxParameterAttachment (*cp, *c)); used.insert (p); cDone.insert (c); break; }
-        }
-        for (auto* b : { &bluePill, &redPill })
-        {
-            if (bDone.count (b)) continue;
-            for (auto* p : params)
-                if (! used.count (p))
-                    if (auto* bp = dynamic_cast<juce::AudioParameterBool*> (p))
-                    { buttonAttachments.add (new juce::ButtonParameterAttachment (*bp, *b)); used.insert (p); bDone.insert (b); break; }
-        }
-    }
-
-    juce::AudioProcessor& processor;
-    TurbineUI::AlienLookAndFeel alienLaf;
-    TurbineUI::CockpitBackground bg;
-    TurbineUI::AirflowFan fan;
-    TurbineUI::StepSeqGrid seqGrid;
-    std::array<int, 16> seqSteps {};
-
-    juce::Label titleLabel, vstChip, lblModel, lblMode;
-    juce::TextButton tabTurbine, tabFX, tabVox, bluePill, redPill;
-    juce::Slider slPressure, slFanSpeed, slDrive, slReso, slReverb, slFormant;
-    juce::ComboBox cbModel, cbFanMode;
-
-    juce::OwnedArray<juce::SliderParameterAttachment> attachments;
-    juce::OwnedArray<juce::ComboBoxParameterAttachment> comboAttachments;
-    juce::OwnedArray<juce::ButtonParameterAttachment> buttonAttachments;
-    int currentPage = 0;
-
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TurbineCoreAudioProcessorEditor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(TurbineCoreEditor)
 };
