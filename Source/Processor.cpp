@@ -146,3 +146,4 @@ void TurbineProcessor::setStateInformation(const void* data,int size){
         apvts.replaceState(st);}}
 juce::AudioProcessorEditor* TurbineProcessor::createEditor(){return new TurbineEditor(*this);}
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter(){return new TurbineProcessor();}
+outputLevel.store (buffer.getMagnitude (0, buffer.getNumSamples()));
