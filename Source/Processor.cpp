@@ -1,181 +1,291 @@
 #include "Processor.h"
 #include "Editor.h"
+#include <cmath>
 
-juce::AudioProcessorValueTreeState::ParameterLayout TurbineProcessor::createLayout()
-{
-    std::vector<std::unique_ptr<juce::RangedAudioParameter>> p;
-    p.push_back (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "airPressure", 1 }, "Air Pressure", 0.0f, 1.0f, 0.5f));
-    p.push_back (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "fanSpeed", 1 }, "Fan Speed", 0.0f, 1.0f, 0.4f));
-    p.push_back (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "drive", 1 }, "Drive", 0.0f, 1.0f, 0.2f));
-    p.push_back (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "resonance", 1 }, "Resonance", 0.0f, 1.0f, 0.3f));
-    p.push_back (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "reverb", 1 }, "Tunnel Reverb", 0.0f, 1.0f, 0.25f));
-    p.push_back (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "formant", 1 }, "Formant Shift", -1.0f, 1.0f, 0.0f));
-    p.push_back (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "master", 1 }, "Master", 0.0f, 1.0f, 0.8f));
-    p.push_back (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "model", 1 }, "Wind Model",
-        juce::StringArray { "Bamboo", "Pan", "Shell", "Clay", "Wood" }, 0));
-    p.push_back (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "fanMode", 1 }, "Fan Mode",
-        juce::StringArray { "Continuous", "Intermittent", "Turbo Burst", "Pressure Pulse", "Reverse Thrust", "Stall & Recover" }, 0));
-    p.push_back (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "vocoder", 1 }, "Vocoder", false));
-    p.push_back (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "autotune", 1 }, "Auto-Tune", false));
-    return { p.begin(), p.end() };
-}
-
-TurbineProcessor::TurbineProcessor()
-    : AudioProcessor (BusesProperties().withInput ("Input", juce::AudioChannelSet::stereo(), true)
-                                       .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
-      apvts (*this, nullptr, "TurbineCore", createLayout())
+TurbineCoreAudioProcessor::TurbineCoreAudioProcessor()
+    : AudioProcessor(BusesProperties()
+                         .withInput("Input", juce::AudioChannelSet::stereo(), true)
+                         .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
+      apvts(*this, nullptr, "TURBINE_STATE", TurbineParams::createParameterLayout())
 {
 }
 
-bool TurbineProcessor::isBusesLayoutSupported (const BusesLayout& l) const
+void TurbineCoreAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 {
-    const auto in = l.getMainInputChannelSet(), out = l.getMainOutputChannelSet();
-    return in == out && (in == juce::AudioChannelSet::mono() || in == juce::AudioChannelSet::stereo());
+    currentSampleRate = (sampleRate > 1000.0) ? sampleRate : 44100.0;
+
+    airflowEngine.prepare(currentSampleRate);
+
+    juce::dsp::ProcessSpec spec;
+    spec.sampleRate = currentSampleRate;
+    spec.maximumBlockSize = static_cast<juce::uint32>(samplesPerBlock);
+    spec.numChannels = static_cast<juce::uint32>(getTotalNumOutputChannels());
+
+    mainFilter.prepare(spec);
+    mainFilter.setType(juce::dsp::StateVariableTPTFilterType::lowpass);
+    mainFilter.reset();
+
+    masterReverb.prepare(spec);
+    masterReverb.reset();
+
+    const int delaySamples = static_cast<int>(currentSampleRate * 2.0);
+    delayBuffer.setSize(2, delaySamples);
+    delayBuffer.clear();
+    delayWritePos = 0;
+
+    for (auto& v : voices)
+        v = WindVoice{};
 }
 
-void TurbineProcessor::prepareToPlay (double sampleRate, int)
+void TurbineCoreAudioProcessor::releaseResources()
 {
-    sr = sampleRate;
-    airflow.prepare (sampleRate);
-    delayBuf.setSize (2, (int) (sampleRate * 0.25));
-    delayBuf.clear();
-    delayPos = 0;
-    for (auto& v : voices) v = Voice();
+    delayBuffer.clear();
 }
 
-void TurbineProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+bool TurbineCoreAudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
 {
-    juce::ScopedNoDenormals noDenormals;
-    buffer.clear();
+    return layouts.getMainOutputChannelSet() == juce::AudioChannelSet::stereo();
+}
 
-    const float press = apvts.getRawParameterValue ("airPressure")->load();
-    const float fanSpd = apvts.getRawParameterValue ("fanSpeed")->load();
-    const float drive = apvts.getRawParameterValue ("drive")->load();
-    const float reso = apvts.getRawParameterValue ("resonance")->load();
-    const float revMix = apvts.getRawParameterValue ("reverb")->load();
-    const float form = apvts.getRawParameterValue ("formant")->load();
-    const float master = apvts.getRawParameterValue ("master")->load();
-    const int model = (int) apvts.getRawParameterValue ("model")->load();
-    const int fanMode = (int) apvts.getRawParameterValue ("fanMode")->load();
-    const bool voc = apvts.getRawParameterValue ("vocoder")->load() > 0.5f;
-    const bool tune = apvts.getRawParameterValue ("autotune")->load() > 0.5f;
-
-    airflow.state.pressure.store (press);
-    airflow.state.mode.store (fanMode);
-
-    for (const auto meta : midi)
+void TurbineCoreAudioProcessor::handleMidiEvent(const juce::MidiMessage& msg)
+{
+    if (msg.isNoteOn())
     {
-        const auto m = meta.getMessage();
-        if (m.isNoteOn())
-        {
-            for (auto& v : voices)
-                if (v.note < 0) { v.note = m.getNoteNumber(); v.target = 1.0f; break; }
-        }
-        else if (m.isNoteOff())
-        {
-            for (auto& v : voices)
-                if (v.note == m.getNoteNumber()) v.target = 0.0f;
-        }
-    }
-
-    const float h2Amt[5] = { 0.15f, 0.25f, 0.10f, 0.35f, 0.20f };
-    const float breathAmt[5] = { 0.25f, 0.20f, 0.30f, 0.40f, 0.20f };
-    const float baseCut[5] = { 1200.0f, 900.0f, 700.0f, 600.0f, 1000.0f };
-    const int mi = juce::jlimit (0, 4, model);
-
-    const float envAtk = 1.0f - std::exp (-1.0f / (0.010f * (float) sr));
-    const float envRel = 1.0f - std::exp (-1.0f / (0.120f * (float) sr));
-    const float cutoff = baseCut[mi] * (1.0f + form * 0.8f) * (0.6f + press * 1.2f);
-    const float f = 2.0f * std::sin (juce::MathConstants<float>::pi * juce::jmin (cutoff, (float) sr * 0.4f) / (float) sr);
-    const float q = 1.0f - reso * 0.9f;
-    const float driveAmt = 1.0f + drive * 4.0f;
-    const float driveNorm = std::tanh (driveAmt);
-
-    const int n = buffer.getNumSamples();
-    const int numCh = buffer.getNumChannels();
-    const int dLen = delayBuf.getNumSamples();
-    const int dOff = (int) (sr * 0.11);
-
-    for (int i = 0; i < n; ++i)
-    {
-        float mix = 0.0f;
+        const int note = msg.getNoteNumber();
+        // Reuse existing voice for same note or allocate free slot
+        WindVoice* target = nullptr;
         for (auto& v : voices)
         {
-            if (v.note < 0) continue;
-            v.env += (v.target > v.env ? envAtk : envRel) * (v.target - v.env);
-            if (v.target == 0.0f && v.env < 0.001f) { v.note = -1; continue; }
-
-            float note = (float) v.note;
-            if (! tune) note += 0.06f * std::sin ((float) i * 0.001f + (float) v.note);
-            const float freq = 440.0f * std::pow (2.0f, (note - 69.0f) / 12.0f);
-
-            v.phase += juce::MathConstants<float>::twoPi * freq / (float) sr;
-            v.phase2 += juce::MathConstants<float>::twoPi * freq * 2.0f / (float) sr;
-            if (v.phase > juce::MathConstants<float>::twoPi) v.phase -= juce::MathConstants<float>::twoPi;
-            if (v.phase2 > juce::MathConstants<float>::twoPi) v.phase2 -= juce::MathConstants<float>::twoPi;
-
-            const float white = rnd.nextFloat() * 2.0f - 1.0f;
-            v.breath += 0.2f * (white - v.breath);
-
-            float sig = std::sin (v.phase) + h2Amt[mi] * std::sin (v.phase2)
-                      + breathAmt[mi] * v.breath * (0.4f + press);
-            if (voc) sig *= 0.6f + 0.4f * std::sin (juce::MathConstants<float>::twoPi * 120.0f * (float) i / (float) sr);
-
-            v.lp += f * v.bp;
-            v.bp += f * (sig - v.lp - q * v.bp);
-            mix += v.lp * v.env * 0.2f;
+            if (v.active && v.midiNote == note) { target = &v; break; }
+            if (!v.active && target == nullptr) target = &v;
         }
+        if (target == nullptr) target = &voices[0];
 
-        mix = std::tanh (mix * driveAmt) / driveNorm;
-
-        for (int ch = 0; ch < numCh; ++ch)
-            buffer.getWritePointer (ch)[i] = mix;
-
-        // simple tunnel echo
-        if (dLen > 0)
+        target->active = true;
+        target->midiNote = note;
+        target->phase1 = 0.0;
+        target->phase2 = 0.0;
+        target->subPhase = 0.0;
+        target->env = 0.001f;
+        target->releasing = false;
+    }
+    else if (msg.isNoteOff())
+    {
+        const int note = msg.getNoteNumber();
+        for (auto& v : voices)
         {
-            const int readPos = (delayPos + dLen - juce::jmin (dOff, dLen - 1)) % dLen;
-            for (int ch = 0; ch < numCh; ++ch)
-            {
-                auto* d = buffer.getWritePointer (ch);
-                auto* dl = delayBuf.getWritePointer (ch % 2);
-                const float echoed = dl[readPos];
-                dl[delayPos] = d[i] + echoed * 0.45f;
-                d[i] += echoed * revMix;
-            }
-            delayPos = (delayPos + 1) % dLen;
+            if (v.active && v.midiNote == note)
+                v.releasing = true;
         }
+    }
+    else if (msg.isAllNotesOff() || msg.isAllSoundOff())
+    {
+        for (auto& v : voices)
+            v.releasing = true;
+    }
+}
 
-        for (int ch = 0; ch < numCh; ++ch)
-            buffer.getWritePointer (ch)[i] *= master;
+float TurbineCoreAudioProcessor::renderVoiceSample(
+    WindVoice& v,
+    int instrumentIdx,
+    float pitchCents,
+    float breathLevel,
+    float harmonicDrive)
+{
+    const float attackRate = 1.0f / static_cast<float>(currentSampleRate * 0.045);
+    const float releaseRate = 1.0f / static_cast<float>(currentSampleRate * 0.28);
+
+    if (!v.releasing)
+        v.env = std::min(1.0f, v.env + attackRate);
+    else
+    {
+        v.env -= releaseRate;
+        if (v.env <= 0.0001f)
+        {
+            v.active = false;
+            return 0.0f;
+        }
     }
 
-    airflow.process (buffer);
-    outputLevel.store (buffer.getMagnitude (0, n));
+    const double baseFreq = 440.0 * std::pow(2.0, (static_cast<double>(v.midiNote) - 69.0 + (pitchCents / 100.0)) / 12.0);
+    const double inc1 = baseFreq / currentSampleRate;
+
+    double ratio2 = 2.0;
+    if (instrumentIdx == 1) ratio2 = 3.0;       // Pan Flute
+    else if (instrumentIdx == 3) ratio2 = 1.5;  // Wooden Flute
+    else if (instrumentIdx == 4) ratio2 = 1.005;// Conch Shell
+
+    v.phase1 += inc1; if (v.phase1 >= 1.0) v.phase1 -= 1.0;
+    v.phase2 += inc1 * ratio2; if (v.phase2 >= 1.0) v.phase2 -= 1.0;
+    v.subPhase += inc1 * 0.5; if (v.subPhase >= 1.0) v.subPhase -= 1.0;
+
+    const float twoPi = juce::MathConstants<float>::twoPi;
+    const float tri1 = 1.0f - 4.0f * std::abs(static_cast<float>(v.phase1) - 0.5f);
+    const float sin1 = std::sin(static_cast<float>(v.phase1) * twoPi);
+    const float sin2 = std::sin(static_cast<float>(v.phase2) * twoPi);
+    const float saw1 = static_cast<float>(v.phase1) * 2.0f - 1.0f;
+    const float sub = std::sin(static_cast<float>(v.subPhase) * twoPi);
+
+    float tone = 0.0f;
+    switch (instrumentIdx)
+    {
+        case 0: tone = tri1 * 0.65f + sin2 * 0.28f; break; // Bamboo
+        case 1: tone = sin1 * 0.72f + sin2 * 0.24f; break; // Pan Flute
+        case 2: tone = sin1 * 0.85f + tri1 * 0.12f; break; // Clay Ocarina
+        case 3: tone = tri1 * 0.60f + saw1 * 0.22f; break; // Wooden Flute
+        case 4: tone = saw1 * 0.48f + sub * 0.42f;  break; // Conch Shell
+        default: tone = saw1 * 0.52f + sin2 * 0.35f + sub * 0.25f; break; // Cryo Pipe
+    }
+
+    const float breathWhite = (noiseRng.nextFloat() * 2.0f - 1.0f) * breathLevel * 0.28f;
+    const float raw = (tone * (0.7f + 0.4f * harmonicDrive) + breathWhite) * v.env;
+    return raw;
 }
 
-void TurbineProcessor::getStateInformation (juce::MemoryBlock& dest)
+void TurbineCoreAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
 {
-    if (auto state = apvts.copyState().createXml())
-        copyXmlToBinary (*state, dest);
+    juce::ScopedNoDenormals noDenormals;
+
+    const int numSamples = buffer.getNumSamples();
+    const int numOutCh = getTotalNumOutputChannels();
+    for (int ch = 0; ch < numOutCh; ++ch)
+        buffer.clear(ch, 0, numSamples);
+
+    // Sync 16-step parameters into AirflowEngine
+    for (int s = 0; s < TurbineDSP::AirflowEngine::kNumSteps; ++s)
+    {
+        const int stepChoice = static_cast<int>(apvts.getRawParameterValue("step_" + juce::String(s))->load());
+        airflowEngine.setStep(s, static_cast<TurbineDSP::AirflowStep>(stepChoice));
+    }
+
+    const int instrumentIdx = static_cast<int>(apvts.getRawParameterValue("instrument")->load());
+    const auto fanMode = static_cast<TurbineDSP::FanMode>(static_cast<int>(apvts.getRawParameterValue("fanMode")->load()));
+    const float basePressure = apvts.getRawParameterValue("airflowPressure")->load();
+    const float turbulence = apvts.getRawParameterValue("turbulence")->load();
+    const float baseBreath = apvts.getRawParameterValue("breathNoise")->load();
+    const float pitchInstab = apvts.getRawParameterValue("pitchInstability")->load();
+    const float baseCutoff = apvts.getRawParameterValue("filterCutoff")->load();
+    const float filterRes = apvts.getRawParameterValue("filterRes")->load();
+    const float fanRpm = apvts.getRawParameterValue("fanRpm")->load();
+    const bool seqEnabled = apvts.getRawParameterValue("seqEnabled")->load() > 0.5f;
+    float seqBpm = apvts.getRawParameterValue("seqBpm")->load();
+
+    if (auto* playHead = getPlayHead())
+    {
+        if (auto pos = playHead->getPosition())
+        {
+            if (pos->getBpm().hasValue() && *pos->getBpm() > 20.0)
+                seqBpm = static_cast<float>(*pos->getBpm());
+        }
+    }
+
+    const float userDrive = apvts.getRawParameterValue("pressureDist")->load();
+    const float stereoCyclone = apvts.getRawParameterValue("stereoCyclone")->load();
+    const float delayMix = apvts.getRawParameterValue("delayMix")->load();
+    const float reverbMix = apvts.getRawParameterValue("reverbMix")->load();
+    const float masterGain = apvts.getRawParameterValue("masterGain")->load();
+
+    mainFilter.setResonance(filterRes);
+
+    juce::dsp::Reverb::Parameters revParams;
+    revParams.roomSize = 0.72f;
+    revParams.damping = 0.42f;
+    revParams.wetLevel = reverbMix;
+    revParams.dryLevel = 1.0f - reverbMix * 0.4f;
+    masterReverb.setParameters(revParams);
+
+    auto midiIt = midiMessages.cbegin();
+    const int delayLen = delayBuffer.getNumSamples();
+    const int delayOffsetSamples = static_cast<int>(currentSampleRate * 0.34);
+
+    float* outL = buffer.getWritePointer(0);
+    float* outR = (numOutCh > 1) ? buffer.getWritePointer(1) : outL;
+
+    for (int i = 0; i < numSamples; ++i)
+    {
+        while (midiIt != midiMessages.cend() && (*midiIt).samplePosition <= i)
+        {
+            handleMidiEvent((*midiIt).getMessage());
+            ++midiIt;
+        }
+
+        // 1. Sample-accurate Airflow & Pressure Modulation
+        const auto frame = airflowEngine.processSample(
+            fanMode,
+            basePressure,
+            turbulence,
+            baseBreath,
+            pitchInstab,
+            fanRpm,
+            seqEnabled,
+            static_cast<double>(seqBpm));
+
+        // 2. Sum active polyphonic wind instrument voices
+        float voiceSum = 0.0f;
+        for (auto& v : voices)
+        {
+            if (v.active)
+                voiceSum += renderVoiceSample(v, instrumentIdx, frame.pitchCentsOffset, frame.breathNoiseLevel, frame.harmonicIntensity);
+        }
+
+        // 3. Apply Airflow Volume & Dynamic Filter Cutoff
+        voiceSum *= frame.amplitudeGain;
+        const float modCutoff = juce::jlimit(120.0f, 16000.0f, baseCutoff * frame.cutoffMultiplier);
+        mainFilter.setCutoffFrequency(modCutoff);
+        float filtered = mainFilter.processSample(0, voiceSum);
+
+        // 4. Pressure-driven Soft-Clip / Wavefolder Distortion
+        const float driveAmt = 1.0f + (userDrive + frame.driveAmount) * 7.5f;
+        filtered = std::tanh(filtered * driveAmt) / std::tanh(driveAmt * 0.85f);
+
+        // 5. Stereo Cyclone Panning
+        cyclonePhase += (1.2 + stereoCyclone * 4.5) / currentSampleRate;
+        if (cyclonePhase >= 1.0) cyclonePhase -= 1.0;
+        const float pan = 0.5f + 0.5f * stereoCyclone * std::sin(static_cast<float>(cyclonePhase) * juce::MathConstants<float>::twoPi);
+        float sampleL = filtered * std::cos(pan * juce::MathConstants<float>::halfPi);
+        float sampleR = filtered * std::sin(pan * juce::MathConstants<float>::halfPi);
+
+        // 6. Ping-Pong Stereo Delay
+        const int readPos = (delayWritePos - delayOffsetSamples + delayLen) % delayLen;
+        const float dL = delayBuffer.getSample(0, readPos);
+        const float dR = delayBuffer.getSample(1, readPos);
+        delayBuffer.setSample(0, delayWritePos, sampleL + dR * 0.42f);
+        delayBuffer.setSample(1, delayWritePos, sampleR + dL * 0.42f);
+        delayWritePos = (delayWritePos + 1) % delayLen;
+
+        outL[i] = (sampleL + dL * delayMix) * masterGain;
+        if (numOutCh > 1)
+            outR[i] = (sampleR + dR * delayMix) * masterGain;
+    }
+
+    if (reverbMix > 0.005f)
+    {
+        juce::dsp::AudioBlock<float> block(buffer);
+        juce::dsp::ProcessContextReplacing<float> ctx(block);
+        masterReverb.process(ctx);
+    }
 }
 
-void TurbineProcessor::setStateInformation (const void* data, int size)
+void TurbineCoreAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
 {
-    if (auto xml = getXmlFromBinary (data, size))
-        if (xml->hasTagName (apvts.state.getType()))
-            apvts.replaceState (juce::ValueTree::fromXml (*xml));
+    auto state = apvts.copyState();
+    std::unique_ptr<juce::XmlElement> xml(state.createXml());
+    copyXmlToBinary(*xml, destData);
 }
 
-juce::AudioProcessorEditor* TurbineProcessor::createEditor()
+void TurbineCoreAudioProcessor::setStateInformation(const void* data, int sizeInBytes)
 {
-    auto* ed = new TurbineCoreAudioProcessorEditor (*this);
-    ed->levelSource = &outputLevel;
-    ed->airflowState = &airflow.state;
-    return ed;
+    std::unique_ptr<juce::XmlElement> xml(getXmlFromBinary(data, sizeInBytes));
+    if (xml && xml->hasTagName(apvts.state.getType()))
+        apvts.replaceState(juce::ValueTree::fromXml(*xml));
+}
+
+juce::AudioProcessorEditor* TurbineCoreAudioProcessor::createEditor()
+{
+    return new TurbineCoreEditor(*this);
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
 {
-    return new TurbineProcessor();
+    return new TurbineCoreAudioProcessor();
 }
