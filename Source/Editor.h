@@ -1,15 +1,17 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <atomic>
 #include <set>
 #include "Ui.h"
+#include "Airflow.h"
 
-// Class name matches your project: TurbineCore.
-// If your existing Editor.h used a different class name, keep YOUR name here instead.
 class TurbineCoreAudioProcessorEditor : public juce::AudioProcessorEditor,
                                         private juce::Timer
 {
 public:
-#include <atomic>
+    std::atomic<float>* levelSource = nullptr;
+    turbine::AirflowState* airflowState = nullptr;
+
     explicit TurbineCoreAudioProcessorEditor (juce::AudioProcessor& p)
         : AudioProcessorEditor (&p), processor (p)
     {
@@ -19,7 +21,6 @@ public:
         addAndMakeVisible (fan);
         addAndMakeVisible (seqGrid);
 
-        // Branding header
         titleLabel.setText ("TURBINECORE", juce::dontSendNotification);
         titleLabel.setFont (juce::Font (juce::Font::getDefaultMonospacedFontName(), 24.0f, juce::Font::bold));
         titleLabel.setColour (juce::Label::textColourId, juce::Colour (0xff39ff5a));
@@ -29,7 +30,6 @@ public:
         vstChip.setColour (juce::Label::textColourId, juce::Colour (0xff54ff7a));
         addAndMakeVisible (vstChip);
 
-        // Tabs
         auto setupTab = [&] (juce::TextButton& b, const juce::String& name, int id)
         {
             b.setButtonText (name);
@@ -41,7 +41,6 @@ public:
         setupTab (tabFX,      "FX MUTATION",    1);
         setupTab (tabVox,     "VOX MATRIX",     2);
 
-        // Knobs
         auto setupKnob = [&] (juce::Slider& s, const juce::String& name)
         {
             s.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
@@ -56,7 +55,6 @@ public:
         setupKnob (slReverb,   "TUNNEL REVERB");
         setupKnob (slFormant,  "FORMANT SHIFT");
 
-        // Combos
         cbModel.addItemList ({ "BAMBOO", "PAN", "SHELL", "CLAY", "WOOD" }, 1);
         cbFanMode.addItemList ({ "CONTINUOUS", "INTERMITTENT", "TURBO BURST",
                                  "PRESSURE PULSE", "REVERSE THRUST", "STALL & RECOVER" }, 1);
@@ -67,7 +65,6 @@ public:
         addAndMakeVisible (lblModel);
         addAndMakeVisible (lblMode);
 
-        // Pills
         bluePill.setButtonText ("BLUE PILL / VOCODER");
         redPill.setButtonText ("RED PILL / AUTO-TUNE");
         bluePill.setClickingTogglesState (true);
@@ -75,11 +72,14 @@ public:
         addAndMakeVisible (bluePill);
         addAndMakeVisible (redPill);
 
-        // 16-step airflow sequencer hook (wire to your engine here)
-        seqGrid.onChange = [] (int step, int value)
+        seqGrid.onChange = [this] (int step, int value)
         {
-            // e.g. processor.setAirflowStep (step, value);
-            juce::ignoreUnused (step, value);
+            if (step >= 0 && step < 16)
+            {
+                seqSteps[(size_t) step] = value;
+                if (airflowState != nullptr)
+                    airflowState->steps[(size_t) step].store (value);
+            }
         };
 
         wireParameters();
@@ -112,14 +112,19 @@ public:
     }
 
 private:
-       void timerCallback() override
-{
-    const float level = (levelSource != nullptr) ? levelSource->load() : 0.0f;
-    const float mn = (float) slPressure.getMinimum(), mx = (float) slPressure.getMaximum();
-    const float norm = (mx > mn) ? ((float) slPressure.getValue() - mn) / (mx - mn) : 0.0f;
-    fan.setPressure (juce::jmax (level, norm * 0.8f));   // audio wins, knob is the floor
-    repaint();
-}
+    void timerCallback() override
+    {
+        const float level = (levelSource != nullptr) ? levelSource->load() : 0.0f;
+        const float mn = (float) slPressure.getMinimum(), mx = (float) slPressure.getMaximum();
+        const float norm = (mx > mn) ? ((float) slPressure.getValue() - mn) / (mx - mn) : 0.0f;
+        fan.setPressure (juce::jmax (level, norm * 0.8f));
+
+        if (airflowState != nullptr)
+        {
+            airflowState->pressure.store (norm);
+            airflowState->mode.store (juce::jmax (0, cbFanMode.getSelectedId() - 1));
+        }
+        repaint();
     }
 
     void showPage (int page)
@@ -165,8 +170,6 @@ private:
         }
     }
 
-    // Attaches by parameter name/ID first, then falls back to parameter order
-    // so every control moves a real, automatable parameter.
     void wireParameters()
     {
         auto& params = processor.getParameters();
@@ -207,20 +210,19 @@ private:
             if (auto* cp = dynamic_cast<juce::AudioParameterChoice*> (p))
             {
                 if (! cDone.count (&cbModel) && matches (p, { "model", "flute", "layer", "instrument" }))
-                    { comboAttachments.add (new juce::ComboBoxParameterAttachment (*cp, cbModel)); used.insert (p); cDone.insert (&cbModel); }
+                { comboAttachments.add (new juce::ComboBoxParameterAttachment (*cp, cbModel)); used.insert (p); cDone.insert (&cbModel); }
                 else if (! cDone.count (&cbFanMode) && matches (p, { "fanmode", "fan_mode", "mode", "flutter" }))
-                    { comboAttachments.add (new juce::ComboBoxParameterAttachment (*cp, cbFanMode)); used.insert (p); cDone.insert (&cbFanMode); }
+                { comboAttachments.add (new juce::ComboBoxParameterAttachment (*cp, cbFanMode)); used.insert (p); cDone.insert (&cbFanMode); }
             }
             else if (auto* bp = dynamic_cast<juce::AudioParameterBool*> (p))
             {
                 if (! bDone.count (&bluePill) && matches (p, { "vocoder", "blue" }))
-                    { buttonAttachments.add (new juce::ButtonParameterAttachment (*bp, bluePill)); used.insert (p); bDone.insert (&bluePill); }
+                { buttonAttachments.add (new juce::ButtonParameterAttachment (*bp, bluePill)); used.insert (p); bDone.insert (&bluePill); }
                 else if (! bDone.count (&redPill) && matches (p, { "tune", "red" }))
-                    { buttonAttachments.add (new juce::ButtonParameterAttachment (*bp, redPill)); used.insert (p); bDone.insert (&redPill); }
+                { buttonAttachments.add (new juce::ButtonParameterAttachment (*bp, redPill)); used.insert (p); bDone.insert (&redPill); }
             }
         }
 
-        // Fallbacks: nothing left dead
         juce::Slider* order[] = { &slPressure, &slFanSpeed, &slDrive, &slReso, &slReverb, &slFormant };
         for (auto* s : order)
         {
@@ -258,6 +260,7 @@ private:
     TurbineUI::CockpitBackground bg;
     TurbineUI::AirflowFan fan;
     TurbineUI::StepSeqGrid seqGrid;
+    std::array<int, 16> seqSteps {};
 
     juce::Label titleLabel, vstChip, lblModel, lblMode;
     juce::TextButton tabTurbine, tabFX, tabVox, bluePill, redPill;
