@@ -9,6 +9,7 @@ class TurbineCoreAudioProcessorEditor : public juce::AudioProcessorEditor,
                                         private juce::Timer
 {
 public:
+#include <atomic>
     explicit TurbineCoreAudioProcessorEditor (juce::AudioProcessor& p)
         : AudioProcessorEditor (&p), processor (p)
     {
