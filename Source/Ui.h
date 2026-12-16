@@ -1,81 +1,141 @@
-#pragma once
-#include <JuceHeader.h>
-#include "Processor.h"
+#include <juce_gui_basics/juce_gui_basics.h>
 
-// --- SKIN SYSTEM ---
-struct Skin {
-    juce::String name;
-    juce::Colour bg, panel, accent, text, lcd, glow, line, well, knobCap, knobEdge, hazardA, hazardB;
-    bool thermal = false, lab = false;
-    float grain = 0.07f, scan = 0.10f;
-};
+namespace TurbineUI 
+{
+    // --- 1. The NVG Cockpit Background ---
+    class CockpitBackground : public juce::Component
+    {
+    public:
+        void resized() override { build(); }
+        void paint(juce::Graphics& g) override
+        {
+            if (cache.isNull()) build();
+            g.drawImageAt(cache, 0, 0);
+        }
+    private:
+        juce::Image cache;
+        void build()
+        {
+            int w = getWidth(), h = getHeight();
+            if (w < 10 || h < 10) return;
+            cache = juce::Image(juce::Image::ARGB, w, h, true);
+            juce::Graphics g(cache);
+            
+            // NVG Green Palette
+            auto bg = juce::Colour(0xff040704);
+            auto panel = juce::Colour(0xff101410);
+            auto accent = juce::Colour(0xff39ff5a);
+            auto accentDim = juce::Colour(0xff1d7a30);
 
-inline Skin makeSkin(int i) {
-    if (i == 1) return { "THERMAL HUNTER", juce::Colour(0xff03050a), juce::Colour(0xff0a0f18), juce::Colour(0xffffb020), juce::Colour(0xffd8f0ff), juce::Colour(0xffa8ff40), juce::Colour(0xffff5a2a), juce::Colour(0xff14304a), juce::Colour(0xff041022), juce::Colour(0xff20262e), juce::Colour(0xff0a0d12), juce::Colour(0xffffd020), juce::Colour(0xff141414), true, false, 0.09f, 0.12f };
-    if (i == 2) return { "WHITE LAB", juce::Colour(0xffd8dcdf), juce::Colour(0xfff0f2f4), juce::Colour(0xffff6a13), juce::Colour(0xff1a2026), juce::Colour(0xffc8ffd8), juce::Colour(0xffff8a3a), juce::Colour(0xff9aa4ac), juce::Colour(0xff14181c), juce::Colour(0xffe8ebed), juce::Colour(0xffb0b8be), juce::Colour(0xff3a4148), juce::Colour(0xffffb020), false, true, 0.03f, 0.05f };
-    return { "NIGHT OPS", juce::Colour(0xff041006), juce::Colour(0xff0a1a0c), juce::Colour(0xff4dff6a), juce::Colour(0xffc8ffd0), juce::Colour(0xff54ff7a), juce::Colour(0xff4dff6a), juce::Colour(0xff1d4423), juce::Colour(0xff03150a), juce::Colour(0xff10240f), juce::Colour(0xff081406), juce::Colour(0xffffc820), juce::Colour(0xff141414), false, false, 0.07f, 0.12f };
+            g.fillAll(bg);
+
+            // Space canopy (top)
+            juce::Random rnd(7);
+            g.setColour(accent.withAlpha(0.6f));
+            for (int i = 0; i < 120; ++i)
+                g.fillEllipse(rnd.nextFloat() * w, rnd.nextFloat() * 120.f, 1.5f, 1.5f);
+
+            // Console slab
+            auto cons = juce::Rectangle<float>(8.f, 120.f, (float)w - 16.f, (float)h - 128.f);
+            g.setColour(panel);
+            g.fillRoundedRectangle(cons, 10.f);
+            g.setColour(accentDim);
+            g.drawRoundedRectangle(cons, 10.f, 2.f);
+
+            // Scanlines (The Predator Vision look)
+            g.setColour(juce::Colours::black.withAlpha(0.18f));
+            for (int y = 0; y < h; y += 3) g.fillRect(0, y, w, 1);
+
+            // Vignette
+            juce::ColourGradient vig(juce::Colours::transparentBlack, (float)w / 2, (float)h / 2,
+                juce::Colours::black.withAlpha(0.6f), (float)w / 2, (float)h, true);
+            g.setGradientFill(vig);
+            g.fillRect(0, 0, w, h);
+        }
+    };
+
+    // --- 2. Pressure-Reactive Airflow Fan ---
+    class AirflowFan : public juce::Component, private juce::Timer
+    {
+    public:
+        AirflowFan() { startTimerHz(30); }
+        void setPressure(float p) { pressure = juce::jlimit(0.0f, 1.0f, p); } // 0.0 to 1.0
+
+        void paint(juce::Graphics& g) override
+        {
+            auto b = getLocalBounds().toFloat().reduced(6.f);
+            auto c = b.getCentre(); auto r = b.getWidth() * 0.5f;
+            auto accent = juce::Colour(0xff39ff5a);
+            auto metal = juce::Colour(0xff3a4038);
+
+            // Housing
+            g.setColour(metal); g.fillEllipse(b);
+            g.setColour(juce::Colours::black); g.fillEllipse(b.reduced(6.f));
+
+            // Blades
+            g.saveState();
+            g.addTransform(juce::AffineTransform::rotation(angle, c.x, c.y));
+            g.setColour(accent.withAlpha(0.5f + pressure * 0.5f));
+            for (int i = 0; i < 12; ++i) {
+                float a = i * juce::MathConstants<float>::twoPi / 12.f;
+                g.drawLine(c.x, c.y, c.x + std::cos(a) * r * 0.85f, c.y + std::sin(a) * r * 0.85f, 2.5f);
+            }
+            g.restoreState();
+
+            // Hub
+            g.setColour(metal.brighter(0.2f)); g.fillEllipse(c.x - r * 0.2f, c.y - r * 0.2f, r * 0.4f, r * 0.4f);
+        }
+
+        void timerCallback() override
+        {
+            // Spin speed scales with air pressure
+            angle += (0.05f + pressure * 0.6f);
+            repaint();
+        }
+
+        float pressure = 0.f;
+        float angle = 0.f;
+    };
+
+    // --- 3. 16-Step Airflow Sequencer Grid ---
+    class StepSeqGrid : public juce::Component
+    {
+    public:
+        std::array<int, 16> steps {}; // 0=Off, 1=Soft, 2=Med, 3=Hard, 4=Burst
+        std::function<void(int, int)> onChange;
+
+        void paint(juce::Graphics& g) override
+        {
+            auto cell = getLocalBounds().toFloat().reduced(4.f);
+            auto accent = juce::Colour(0xff39ff5a);
+            auto panelEdge = juce::Colour(0xff2a332a);
+            
+            const float cw = cell.getWidth() / 8.f, ch = cell.getHeight() / 2.f;
+            for (int i = 0; i < 16; ++i) {
+                auto r = juce::Rectangle<float>(cell.getX() + (i % 8) * cw, cell.getY() + (i / 8) * ch, cw, ch).reduced(2.f);
+                g.setColour(panelEdge); g.fillRoundedRectangle(r, 3.f);
+                
+                int val = steps[i];
+                if (val > 0) {
+                    float alpha = 0.2f + (val / 4.f) * 0.8f;
+                    g.setColour(accent.withAlpha(alpha));
+                    g.fillRoundedRectangle(r.reduced(2.f), 2.f);
+                }
+            }
+        }
+
+        void mouseDown(const juce::MouseEvent& e) override
+        {
+            auto cell = getLocalBounds().toFloat().reduced(4.f);
+            int col = (int)((e.x - cell.getX()) / (cell.getWidth() / 8.f));
+            int row = (int)((e.y - cell.getY()) / (cell.getHeight() / 2.f));
+            int idx = row * 8 + col;
+
+            if (idx >= 0 && idx < 16) {
+                steps[idx] = (steps[idx] + 1) % 5; // Cycle Off -> Burst
+                repaint();
+                if (onChange) onChange(idx, steps[idx]);
+            }
+        }
+    };
 }
-
-inline void paintNV(juce::Graphics& g, juce::Rectangle<int> b, const Skin& sk, juce::uint32 frame) {
-    g.setColour(juce::Colours::black.withAlpha(sk.scan));
-    for (int y = b.getY(); y < b.getBottom(); y += 3) g.fillRect(b.getX(), y, b.getWidth(), 1);
-    g.setColour(sk.accent.withAlpha(0.5f));
-    const int L = 18, T = 2, in = 6;
-    g.fillRect(b.getX() + in, b.getY() + in, L, T); g.fillRect(b.getX() + in, b.getY() + in, T, L);
-    g.fillRect(b.getRight() - in - L, b.getY() + in, L, T); g.fillRect(b.getRight() - in - T, b.getY() + in, T, L);
-    g.fillRect(b.getX() + in, b.getBottom() - in - T, L, T); g.fillRect(b.getX() + in, b.getBottom() - in - L, T, L);
-    g.fillRect(b.getRight() - in - L, b.getBottom() - in - T, L, T); g.fillRect(b.getRight() - in - T, b.getBottom() - in - L, T, L);
-}
-
-// --- LOOK AND FEEL ---
-struct TurbineLnF : public juce::LookAndFeel_V4 {
-    Skin* skin = nullptr;
-};
-
-// --- COMPONENTS ---
-struct FanComponent : public juce::Component, public juce::Timer {
-    TurbineProcessor& proc; Skin* skin;
-    FanComponent(TurbineProcessor& p, Skin* s) : proc(p), skin(s) { startTimerHz(30); }
-    void timerCallback() override { repaint(); }
-    void paint(juce::Graphics& g) override {
-        g.setColour(skin->bg); g.fillAll();
-        g.setColour(skin->accent); g.drawEllipse(getLocalBounds().toFloat().reduced(10), 2);
-        g.drawText("FAN", getLocalBounds(), juce::Justification::centred);
-    }
-};
-
-struct Meters : public juce::Component, public juce::Timer {
-    TurbineProcessor& proc; Skin* skin;
-    Meters(TurbineProcessor& p, Skin* s) : proc(p), skin(s) { startTimerHz(30); }
-    void timerCallback() override { repaint(); }
-    void paint(juce::Graphics& g) override {
-        g.setColour(skin->well); g.fillAll();
-        g.setColour(skin->accent); g.drawText("METERS", getLocalBounds(), juce::Justification::centred);
-    }
-};
-
-struct PillButton : public juce::TextButton {
-    bool blue; Skin* skin; std::function<bool()> isActive;
-    PillButton(bool b, Skin* s, std::function<bool()> act) : juce::TextButton(b ? "BLUE PILL" : "RED PILL"), blue(b), skin(s), isActive(act) {
-        setColour(juce::TextButton::buttonColourId, blue ? juce::Colour(0xff0a3fd0) : juce::Colour(0xffb00f1c));
-        setColour(juce::TextButton::textColourOffId, juce::Colours::white);
-    }
-};
-
-struct PresetBrowser : public juce::Component {
-    TurbineProcessor& proc; Skin* skin;
-    PresetBrowser(TurbineProcessor& p, Skin* s) : proc(p), skin(s) {}
-    void paint(juce::Graphics& g) override {
-        g.setColour(skin->panel); g.fillAll();
-        g.setColour(skin->lcd); g.drawText("PRESET BROWSER", getLocalBounds(), juce::Justification::centred);
-    }
-};
-
-struct SkinLoader : public juce::Component {
-    TurbineProcessor& proc; std::function<void()> onChange;
-    SkinLoader(TurbineProcessor& p, std::function<void()> cb) : proc(p), onChange(cb) {}
-    void paint(juce::Graphics& g) override {
-        g.setColour(juce::Colours::black); g.fillAll();
-        g.setColour(juce::Colours::white); g.drawText("SKIN LOADER", getLocalBounds(), juce::Justification::centred);
-    }
-};
