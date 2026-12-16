@@ -17,9 +17,9 @@ public:
 
     juce::Colour getAccentColour() const noexcept
     {
-        if (currentSkin == 1) return juce::Colour(0xff4ade80); // P43 NVG Phosphor Green
-        if (currentSkin == 2) return juce::Colour(0xffff6a00); // THERMAL PREDATOR white-hot
-        return juce::Colour(0xff38bdf8);                       // Radar Blue
+        if (currentSkin == 1) return juce::Colour(0xff4ade80);
+        if (currentSkin == 2) return juce::Colour(0xffff6a00);
+        return juce::Colour(0xff38bdf8);
     }
 
     juce::Colour getSecondaryColour() const noexcept
@@ -41,11 +41,9 @@ public:
         const float angle = rotaryStartAngle + sliderPosProportional * (rotaryEndAngle - rotaryStartAngle);
         const auto accent = getAccentColour();
 
-        // contact shadow so the knob sits ON the panel
         g.setColour(juce::Colours::black.withAlpha(0.5f));
         g.fillEllipse(cx - radius, cy - radius + 3.0f, radius * 2.0f, radius * 2.0f);
 
-        // 1. Calibrated 16-tick outer ring (lit portion glows)
         for (int t = 0; t <= 16; ++t)
         {
             const float norm = static_cast<float>(t) / 16.0f;
@@ -58,13 +56,11 @@ public:
                        cx + std::cos(ta) * r2, cy + std::sin(ta) * r2, (t % 4 == 0) ? 1.5f : 1.0f);
         }
 
-        // 2. Recessed dark LED channel
         juce::Path trackArc;
         trackArc.addCentredArc(cx, cy, radius, radius, 0.0f, rotaryStartAngle, rotaryEndAngle, true);
         g.setColour(juce::Colour(0xff030705));
         g.strokePath(trackArc, juce::PathStrokeType(4.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
-        // 3. Dual-pass glowing active phosphor arc + outer bloom
         if (sliderPosProportional > 0.002f)
         {
             juce::Path valArc;
@@ -77,7 +73,6 @@ public:
             g.strokePath(valArc, juce::PathStrokeType(2.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
         }
 
-        // 4. Skirt with top-down light
         const float skirtR = radius * 0.78f;
         juce::ColourGradient skirtGrad(
             juce::Colour(0xff5b6b7d), cx - skirtR * 0.4f, cy - skirtR * 0.7f,
@@ -85,7 +80,6 @@ public:
         g.setGradientFill(skirtGrad);
         g.fillEllipse(cx - skirtR, cy - skirtR, skirtR * 2.0f, skirtR * 2.0f);
 
-        // knurl teeth
         const float knurlIn = skirtR * 0.76f;
         const float knurlOut = skirtR * 0.96f;
         g.setColour(juce::Colours::white.withAlpha(0.10f));
@@ -98,7 +92,6 @@ public:
         g.setColour(juce::Colours::black.withAlpha(0.4f));
         g.drawEllipse(cx - skirtR, cy - skirtR, skirtR * 2.0f, skirtR * 2.0f, 1.0f);
 
-        // 5. Inner cap with specular arc
         const float capR = skirtR * 0.76f;
         juce::ColourGradient capGrad(
             juce::Colour(0xff3a4a5c), cx - capR * 0.45f, cy - capR * 0.5f,
@@ -106,9 +99,10 @@ public:
         g.setGradientFill(capGrad);
         g.fillEllipse(cx - capR, cy - capR, capR * 2.0f, capR * 2.0f);
         g.setColour(juce::Colours::white.withAlpha(0.22f));
-        g.drawArc(cx - capR, cy - capR, capR * 2.0f, capR * 2.0f, 3.5f, 5.9f, false, 1.4f);
+        juce::Path specArc;
+        specArc.addCentredArc(cx, cy, capR, capR, 0.0f, 3.5f, 5.9f, false);
+        g.strokePath(specArc, juce::PathStrokeType(1.4f));
 
-        // 6. Glowing pointer + halo
         const float pa = angle - juce::MathConstants<float>::halfPi;
         const float px1 = cx + std::cos(pa) * (capR * 0.20f);
         const float py1 = cy + std::sin(pa) * (capR * 0.20f);
@@ -240,7 +234,6 @@ public:
             rebuildChassisCache();
         g.drawImageAt(chassisCache, 0, 0);
 
-        // Title plate with bloom
         g.setColour(accent.withAlpha(0.30f));
         g.setFont(juce::FontOptions(21.5f, juce::Font::bold));
         g.drawText("TURBINE", 33, 17, 200, 26, juce::Justification::centredLeft);
@@ -321,7 +314,6 @@ public:
         paintSequencerStrip(g);
         paintKeybed(g, accent);
 
-        // ===== CINEMATIC OVERLAY (the "glasses") =====
         paintHudChrome(g);
         paintGrainOverlay(g);
     }
@@ -467,7 +459,6 @@ private:
         }
     };
 
-    // ---- shared lighting helpers ----
     static void drawRadialGlow(juce::Graphics& g, float cx, float cy, float r, juce::Colour col)
     {
         if (r <= 0.f) return;
@@ -506,51 +497,48 @@ private:
         g.setGradientFill(hullGrad);
         g.fillAll();
 
-        // canopy / space band
         const float canopyH = 150.0f;
         juce::ColourGradient sky(activeSkin == 2 ? juce::Colour(0xff071018) : bgTop.brighter(0.1f), 0.0f, 0.0f, bgBot, 0.0f, canopyH, false);
         g.setGradientFill(sky);
-        g.fillRect(0, 0, w, canopyH);
+        g.fillRect(juce::Rectangle<int>(0, 0, w, (int)canopyH));
 
         juce::Random crnd(2027);
         for (int i = 0; i < 170; ++i)
         {
             g.setColour((crnd.nextBool() ? accent : juce::Colours::white).withAlpha(crnd.nextFloat() * 0.75f));
-            g.fillEllipse(crnd.nextFloat() * w, crnd.nextFloat() * canopyH, 1.4f, 1.4f);
+            g.fillEllipse(crnd.nextFloat() * (float)w, crnd.nextFloat() * canopyH, 1.4f, 1.4f);
         }
         for (int i = 0; i < 5; ++i)
         {
-            const float nx = crnd.nextFloat() * w, ny = crnd.nextFloat() * canopyH, nr = 70.f + crnd.nextFloat() * 100.f;
+            const float nx = crnd.nextFloat() * (float)w, ny = crnd.nextFloat() * canopyH, nr = 70.f + crnd.nextFloat() * 100.f;
             drawRadialGlow(g, nx, ny, nr, (activeSkin == 2 ? accent : secondary).withAlpha(0.10f));
         }
-        // planet limb (thermal = hot disc, others = cool disc)
         {
-            const float px = w * 0.74f, py = 26.f, pr = 72.f;
+            const float px = (float)w * 0.74f, py = 26.f, pr = 72.f;
             juce::ColourGradient pg(accent.withAlpha(0.55f), px - pr * 0.4f, py - pr * 0.4f, bgBot, px + pr * 0.6f, py + pr * 0.6f, true);
             g.setGradientFill(pg);
             g.fillEllipse(px - pr, py - pr, pr * 2, pr * 2);
             g.setColour(juce::Colours::white.withAlpha(0.10f));
-            g.drawArc(px - pr, py - pr, pr * 2, pr * 2, 3.6f, 5.8f, false, 1.2f);
+            juce::Path planetArc;
+            planetArc.addCentredArc(px, py, pr, pr, 0.0f, 3.6f, 5.8f, false);
+            g.strokePath(planetArc, juce::PathStrokeType(1.2f));
         }
 
-        // top light pool
-        drawRadialGlow(g, w * 0.5f, canopyH * 0.4f, w * 0.6f, juce::Colours::white.withAlpha(0.05f));
+        drawRadialGlow(g, (float)w * 0.5f, canopyH * 0.4f, (float)w * 0.6f, juce::Colours::white.withAlpha(0.05f));
 
-        // scorch + rust (skin 2 heavy, others light)
         const int burns = (activeSkin == 2) ? 18 : 8;
         for (int i = 0; i < burns; ++i)
         {
-            const float cx = crnd.nextFloat() * w, cy = canopyH + crnd.nextFloat() * (h - canopyH), r = 40.f + crnd.nextFloat() * 120.f;
+            const float cx = crnd.nextFloat() * (float)w, cy = canopyH + crnd.nextFloat() * ((float)h - canopyH), r = 40.f + crnd.nextFloat() * 120.f;
             drawRadialGlow(g, cx, cy, r, juce::Colours::black.withAlpha(activeSkin == 2 ? 0.7f : 0.4f));
         }
         if (activeSkin == 2)
             for (int i = 0; i < 12; ++i)
             {
-                const float cx = crnd.nextFloat() * w, cy = canopyH + crnd.nextFloat() * (h - canopyH), r = 25.f + crnd.nextFloat() * 80.f;
+                const float cx = crnd.nextFloat() * (float)w, cy = canopyH + crnd.nextFloat() * ((float)h - canopyH), r = 25.f + crnd.nextFloat() * 80.f;
                 drawRadialGlow(g, cx, cy, r, secondary.withAlpha(0.08f));
             }
 
-        // brushed micro-grain
         for (int y = 0; y < h; y += 2)
         {
             g.setColour((y % 4 == 0) ? juce::Colours::white.withAlpha(0.014f) : juce::Colours::black.withAlpha(0.06f));
@@ -560,30 +548,27 @@ private:
         for (int n = 0; n < 2600; ++n)
         {
             g.setColour(grainRng.nextBool() ? juce::Colours::white.withAlpha(0.02f) : juce::Colours::black.withAlpha(0.055f));
-            g.fillRect(grainRng.nextFloat() * w, grainRng.nextFloat() * h, 2.0f + grainRng.nextFloat() * 6.0f, 1.0f);
+            g.fillRect(grainRng.nextFloat() * (float)w, grainRng.nextFloat() * (float)h, 2.0f + grainRng.nextFloat() * 6.0f, 1.0f);
         }
 
-        // alien glyph traces
         g.setColour((activeSkin == 2 ? accent : secondary).withAlpha(0.16f));
         for (int i = 0; i < 70; ++i)
         {
-            const float x = crnd.nextFloat() * w, y = canopyH + crnd.nextFloat() * (h - canopyH);
+            const float x = crnd.nextFloat() * (float)w, y = canopyH + crnd.nextFloat() * ((float)h - canopyH);
             g.drawLine(x, y, x + crnd.nextFloat() * 18.f - 9.f, y + crnd.nextFloat() * 18.f - 9.f, 1.f);
         }
 
-        // outer armor + rivets
         const auto outerRect = juce::Rectangle<float>(6.0f, 6.0f, static_cast<float>(w) - 12.0f, static_cast<float>(h) - 12.0f);
         g.setColour(juce::Colours::white.withAlpha(0.12f));
         g.drawRoundedRectangle(outerRect, 10.0f, 1.5f);
         g.setColour(accent.withAlpha(0.32f));
         g.drawRoundedRectangle(outerRect.reduced(1.5f), 9.0f, 1.0f);
-        for (float rx = 40.0f; rx < w - 30.0f; rx += 64.0f) { drawRackScrew(g, rx, 12.0f, 3.4f); drawRackScrew(g, rx, h - 12.0f, 3.4f); }
+        for (float rx = 40.0f; rx < w - 30.0f; rx += 64.0f) { drawRackScrew(g, rx, 12.0f, 3.4f); drawRackScrew(g, rx, (float)h - 12.0f, 3.4f); }
         drawRackScrew(g, 18.0f, 18.0f, 5.5f);
         drawRackScrew(g, static_cast<float>(w) - 18.0f, 18.0f, 5.5f);
         drawRackScrew(g, 18.0f, static_cast<float>(h) - 18.0f, 5.5f);
         drawRackScrew(g, static_cast<float>(w) - 18.0f, static_cast<float>(h) - 18.0f, 5.5f);
 
-        // recessed bays with AO
         drawPanelBox(g, 16.0f, 146.0f, 344.0f, 412.0f, accent);
         drawPanelBox(g, 370.0f, 146.0f, 754.0f, 198.0f, accent);
         drawPanelBox(g, 370.0f, 352.0f, 608.0f, 206.0f, accent);
@@ -708,7 +693,6 @@ private:
         const juce::Colour botBg = (activeSkin == 2) ? juce::Colour(0xff050201) : (activeSkin == 1) ? juce::Colour(0xff030704) : juce::Colour(0xff040811);
         g.setGradientFill(juce::ColourGradient(topBg, x, y, botBg, x, y + h, false));
         g.fillRoundedRectangle(r, 8.0f);
-        // inner ambient occlusion at the top recess edge
         juce::ColourGradient ao(juce::Colours::black.withAlpha(0.5f), x, y, juce::Colours::transparentBlack, x, y + 18.0f, false);
         g.setGradientFill(ao);
         g.fillRoundedRectangle(r, 8.0f);
@@ -746,10 +730,9 @@ private:
             g.setColour(juce::Colour(0xff4ade80).withAlpha(0.05f));
             for (int sy = static_cast<int>(lcdFrame.getY()); sy < static_cast<int>(lcdFrame.getBottom()); sy += 3)
                 g.drawHorizontalLine(sy, lcdFrame.getX(), lcdFrame.getRight());
-            // rolling HUD refresh band
             const float band = lcdFrame.getY() + std::fmod(hudSweep, lcdFrame.getHeight());
             g.setColour(juce::Colour(0xff4ade80).withAlpha(0.07f));
-            g.fillRect(lcdFrame.getX(), band - 20.0f, lcdFrame.getWidth(), 20.0f);
+            g.fillRect(juce::Rectangle<float>(lcdFrame.getX(), band - 20.0f, lcdFrame.getWidth(), 20.0f));
             juce::Path glassGlint;
             glassGlint.startNewSubPath(lcdFrame.getX(), lcdFrame.getY());
             glassGlint.lineTo(lcdFrame.getX() + 180.0f, lcdFrame.getY());
@@ -884,7 +867,7 @@ private:
             ringClip.addEllipse(cx - innerCollar, cy - innerCollar, innerCollar * 2.0f, innerCollar * 2.0f);
             g.reduceClipRegion(ringClip);
             g.setColour(juce::Colour(0xff0b0e0c));
-            g.fillRect(cx - boxHalf, cy - boxHalf, boxHalf * 2.0f, boxHalf * 2.0f);
+            g.fillRect(juce::Rectangle<float>(cx - boxHalf, cy - boxHalf, boxHalf * 2.0f, boxHalf * 2.0f));
             const juce::Colour hazardCol = (activeSkin == 3) ? juce::Colour(0xff0284c7) : (activeSkin == 2) ? juce::Colour(0xffeab308) : juce::Colour(0xffd9980c);
             g.setColour(hazardCol.withAlpha(0.86f));
             for (float s = -boxHalf * 2.0f; s < boxHalf * 2.0f; s += 13.0f)
@@ -895,7 +878,6 @@ private:
         drawArcText(g, "CARRIER", cx, cy, radius + 6.5f, -0.96f, 0.115f, juce::Colour(0xffe2e8f0).withAlpha(0.76f));
         drawArcText(g, "MODULATOR", cx, cy, radius + 6.5f, 0.14f, 0.105f, juce::Colour(0xffe2e8f0).withAlpha(0.76f));
 
-        // intake bloom
         drawRadialGlow(g, cx, cy, radius * 1.15f, accent.withAlpha(0.18f + env * 0.22f));
         juce::ColourGradient pit(accent.withAlpha(0.30f + env * 0.4f), cx, cy, juce::Colour(0xff010402), cx + radius, cy + radius, true);
         pit.addColour(0.55, secondary.withAlpha(0.16f));
@@ -935,7 +917,6 @@ private:
             blade.lineTo(cx + std::cos(a2 + 0.16f) * (radius * 0.93f), cy + std::sin(a2 + 0.16f) * (radius * 0.93f));
             blade.quadraticTo(cx + std::cos(baseA + 0.22f) * (radius * 0.56f), cy + std::sin(baseA + 0.22f) * (radius * 0.56f), cx + std::cos(baseA + 0.13f) * (radius * 0.25f), cy + std::sin(baseA + 0.13f) * (radius * 0.25f));
             blade.closeSubPath();
-            // per-blade radial shading: bright leading edge -> dark trailing
             juce::ColourGradient bg(
                 accent.brighter(0.4f).withAlpha(0.55f), cx + std::cos(baseA) * radius, cy + std::sin(baseA) * radius,
                 accent.darker(0.7f).withAlpha(0.35f), cx + std::cos(a2 + 0.16f) * radius, cy + std::sin(a2 + 0.16f) * radius, false);
@@ -956,14 +937,13 @@ private:
             const float ba = rotorAngle + static_cast<float>(b) * (juce::MathConstants<float>::twoPi / 6.0f);
             g.fillEllipse(cx + std::cos(ba) * 11.0f - 1.3f, cy + std::sin(ba) * 11.0f - 1.3f, 2.6f, 2.6f);
         }
-        // heat core + anamorphic streak
         drawRadialGlow(g, cx, cy, 14.0f + env * 14.0f, juce::Colours::white.withAlpha(0.5f + env * 0.4f));
         g.setColour(accent);
         g.fillEllipse(cx - 5.5f, cy - 5.5f, 11.0f, 11.0f);
         juce::ColourGradient streak(juce::Colours::white.withAlpha(0.0f), cx - radius, cy, juce::Colours::white.withAlpha(0.30f + env * 0.3f), cx, cy, false);
         streak.addColour(1.0f, juce::Colours::white.withAlpha(0.0f));
         g.setGradientFill(streak);
-        g.fillRect(cx - radius, cy - 1.2f, radius * 2.0f, 2.4f);
+        g.fillRect(juce::Rectangle<float>(cx - radius, cy - 1.2f, radius * 2.0f, 2.4f));
 
         if (activeSkin == 2)
         {
@@ -1002,9 +982,9 @@ private:
             const float bx = sx + 8.0f + static_cast<float>(b) * barW;
             const float by = sy + sh - 6.0f - bh;
             g.setColour(accent.withAlpha(0.18f));
-            g.fillRect(bx, by - 2.0f, std::max(4.0f, barW - 2.0f), bh + 2.0f);
+            g.fillRect(juce::Rectangle<float>(bx, by - 2.0f, std::max(4.0f, barW - 2.0f), bh + 2.0f));
             g.setColour(accent.withAlpha(0.34f + mag * 0.56f));
-            g.fillRect(bx + 1.5f, by, std::max(3.0f, barW - 3.0f), bh);
+            g.fillRect(juce::Rectangle<float>(bx + 1.5f, by, std::max(3.0f, barW - 3.0f), bh));
         }
         juce::Path wave;
         for (int i = 0; i < 64; ++i)
@@ -1046,20 +1026,19 @@ private:
             const juce::Colour ledCol = (seg >= 12) ? juce::Colour(0xffef4444) : (seg >= 9) ? juce::Colour(0xfffacc15) : accent;
             auto drawLed = [&](float lx, bool lit)
             {
-                if (lit) { g.setColour(ledCol.withAlpha(0.30f)); g.fillRect(lx - 2.0f, ly - 2.0f, 16.0f, 12.0f); }
+                if (lit) { g.setColour(ledCol.withAlpha(0.30f)); g.fillRect(juce::Rectangle<float>(lx - 2.0f, ly - 2.0f, 16.0f, 12.0f)); }
                 g.setColour(lit ? ledCol : juce::Colour(0xff142018));
-                g.fillRect(lx, ly, 12.0f, 8.0f);
+                g.fillRect(juce::Rectangle<float>(lx, ly, 12.0f, 8.0f));
                 g.setColour(juce::Colours::white.withAlpha(lit ? 0.32f : 0.04f));
-                g.fillRect(lx, ly, 12.0f, 2.0f);
+                g.fillRect(juce::Rectangle<float>(lx, ly, 12.0f, 2.0f));
             };
             drawLed(1062.0f, vuL >= thresh * 0.7f);
             drawLed(1077.0f, vuR >= thresh * 0.7f);
         }
-        // peak-hold ticks
         auto holdY = [&](float pk) { return sy + sh - 14.0f - (pk * 13.0f) * 10.4f; };
         g.setColour(juce::Colours::white.withAlpha(0.8f));
-        g.fillRect(1062.0f, holdY(peakHoldL), 12.0f, 1.5f);
-        g.fillRect(1077.0f, holdY(peakHoldR), 12.0f, 1.5f);
+        g.fillRect(juce::Rectangle<float>(1062.0f, holdY(peakHoldL), 12.0f, 1.5f));
+        g.fillRect(juce::Rectangle<float>(1077.0f, holdY(peakHoldR), 12.0f, 1.5f));
         g.setColour(juce::Colour(0xff94a3b8));
         g.setFont(juce::FontOptions(8.5f, juce::Font::bold));
         g.drawText("0dB", 1091, static_cast<int>(sy + 12.0f), 22, 12, juce::Justification::centredLeft);
@@ -1131,7 +1110,6 @@ private:
             g.setFont(juce::FontOptions(10.0f, juce::Font::bold));
             g.drawText(stepShort[stVal], r.toNearestInt().withTrimmedTop(15), juce::Justification::centred);
         }
-        // travelling playhead light
         if (seqOn)
         {
             const float target = stepRects[static_cast<size_t>(curStep)].getCentreX();
@@ -1146,7 +1124,7 @@ private:
     {
         const float kbX = 16.0f, kbY = 658.0f, kbW = 1108.0f, kbH = 70.0f, whiteW = kbW / 14.0f;
         g.setColour(accent.withAlpha(0.5f));
-        g.fillRect(kbX, kbY - 2.0f, kbW, 2.0f);
+        g.fillRect(juce::Rectangle<float>(kbX, kbY - 2.0f, kbW, 2.0f));
         static const int whiteSemis[7] = { 0, 2, 4, 5, 7, 9, 11 };
         static const int blackSemis[5] = { 1, 3, 6, 8, 10 };
         static const int blackAfterWhite[5] = { 0, 1, 3, 4, 5 };
@@ -1179,7 +1157,7 @@ private:
                 g.setGradientFill(juce::ColourGradient(pressed ? accent.brighter(0.2f) : juce::Colour(0xff334155), br.getCentreX(), br.getY(), pressed ? accent.darker(0.3f) : juce::Colour(0xff070b08), br.getCentreX(), br.getBottom(), false));
                 g.fillRoundedRectangle(br, 3.0f);
                 g.setColour(juce::Colours::white.withAlpha(0.20f));
-                g.fillRect(br.getX() + 3.0f, br.getY() + 2.0f, br.getWidth() - 6.0f, 2.0f);
+                g.fillRect(juce::Rectangle<float>(br.getX() + 3.0f, br.getY() + 2.0f, br.getWidth() - 6.0f, 2.0f));
                 g.setColour(juce::Colour(0xff1e293b));
                 g.drawRoundedRectangle(br, 3.0f, 1.0f);
             }
@@ -1192,28 +1170,24 @@ private:
         const juce::Colour ret = juce::Colour(0xff4ade80);
         g.setColour(ret.withAlpha(0.7f));
         auto brk = [&](float x, float y, float dx, float dy) { g.drawLine(x, y, x + dx, y, 2.f); g.drawLine(x, y, x, y + dy, 2.f); };
-        brk(14, 14, 26, 26); brk(w - 14, 14, -26, 26); brk(14, h - 14, 26, -26); brk(w - 14, h - 14, -26, -26);
+        brk(14, 14, 26, 26); brk((float)w - 14, 14, -26, 26); brk(14, (float)h - 14, 26, -26); brk((float)w - 14, (float)h - 14, -26, -26);
         g.setFont(juce::FontOptions(9.0f, juce::Font::bold));
         g.setColour(ret.withAlpha(0.6f));
         g.drawText("VISOR MODE: IR", 16, h - 30, 160, 14, juce::Justification::left);
         g.drawText("THERMAL SIG: MAX", w - 176, h - 30, 160, 14, juce::Justification::right);
-        // alien glyph columns on the rails
         juce::Random gr(31);
         g.setColour(ret.withAlpha(0.22f));
-        for (int y = 170; y < h - 40; y += 22) { g.drawLine(8, y, 8 + gr.nextFloat() * 6.f, y + gr.nextFloat() * 10.f, 1.f); g.drawLine(w - 8, y, w - 8 - gr.nextFloat() * 6.f, y + gr.nextFloat() * 10.f, 1.f); }
+        for (int y = 170; y < h - 40; y += 22) { g.drawLine(8, y, 8 + gr.nextFloat() * 6.f, y + gr.nextFloat() * 10.f, 1.f); g.drawLine((float)w - 8, y, (float)w - 8 - gr.nextFloat() * 6.f, y + gr.nextFloat() * 10.f, 1.f); }
     }
 
     void paintGrainOverlay(juce::Graphics& g)
     {
         const int w = getWidth(), h = getHeight();
-        // scanlines
         g.setColour(juce::Colours::black.withAlpha(activeSkin == 2 ? 0.18f : 0.10f));
-        for (int y = 0; y < h; y += 3) g.fillRect(0, y, w, 1);
-        // moving sweep band
+        for (int y = 0; y < h; y += 3) g.fillRect(juce::Rectangle<int>(0, y, w, 1));
         const float band = std::fmod(hudSweep, static_cast<float>(h));
         g.setColour(juce::Colour(0xff4ade80).withAlpha(0.045f));
-        g.fillRect(0, band - 60.0f, w, 60.0f);
-        // NVG grain (tiled)
+        g.fillRect(juce::Rectangle<float>(0, band - 60.0f, (float)w, 60.0f));
         if (grainCache.isNull())
         {
             grainCache = juce::Image(juce::Image::ARGB, 256, 256, true);
@@ -1229,12 +1203,11 @@ private:
         for (int ty = 0; ty < h; ty += 256)
             for (int tx = 0; tx < w; tx += 256)
                 g.drawImageAt(grainCache, tx, ty);
-        // green tint + vignette
         g.setColour(juce::Colour(0xff1f8a3a).withAlpha(activeSkin == 2 ? 0.05f : 0.025f));
-        g.fillRect(0, 0, w, h);
-        juce::ColourGradient vig(juce::Colours::transparentBlack, w * 0.5f, h * 0.5f, juce::Colours::black.withAlpha(0.6f), w * 0.5f, h, true);
+        g.fillRect(juce::Rectangle<int>(0, 0, w, h));
+        juce::ColourGradient vig(juce::Colours::transparentBlack, (float)w * 0.5f, (float)h * 0.5f, juce::Colours::black.withAlpha(0.6f), (float)w * 0.5f, (float)h, true);
         g.setGradientFill(vig);
-        g.fillRect(0, 0, w, h);
+        g.fillRect(juce::Rectangle<int>(0, 0, w, h));
     }
 
     void timerCallback() override
@@ -1245,7 +1218,6 @@ private:
         rotorAngle += (0.14f + env * 0.24f) * dir;
         hudSweep += 2.2f;
 
-        // peak-hold decay for meters
         const float l = processor.getPeakL(), rr = processor.getPeakR();
         peakHoldL = std::max(l, peakHoldL * 0.94f);
         peakHoldR = std::max(rr, peakHoldR * 0.94f);
