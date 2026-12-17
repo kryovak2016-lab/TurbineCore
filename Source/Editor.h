@@ -313,3 +313,44 @@ public:
                 p->setValueNotifyingHost(p->convertTo0to1(v));
         };
         switch (i) {
+            case 0: set("src",1.f); set("fanMode",3.f); set("fanSpeed",2.f); set("fanDepth",0.6f); set("breath",0.6f); set("master",0.f); set("plCut",9000.f); set("plRes",0.7f); set("fanTurb",0.2f); set("seqRate",1.f); set("airPressure",0.8f); break;
+            case 1: set("src",1.f); set("fanMode",0.f); set("fanSpeed",0.6f); set("fanDepth",0.8f); set("breath",0.8f); set("plCut",6000.f); set("fanTurb",0.35f); set("airPressure",0.9f); break;
+            case 2: set("src",2.f); set("fanMode",6.f); set("fanSpeed",3.f); set("fanDepth",0.7f); set("plCut",3000.f); set("plRes",2.f); set("fanTurb",0.6f); set("airPressure",0.7f); break;
+            case 3: set("src",4.f); set("fanMode",1.f); set("fanSpeed",4.f); set("fanDepth",0.5f); set("plCut",8000.f); set("breath",0.7f); set("airPressure",0.8f); break;
+            case 4: set("src",3.f); set("fanMode",7.f); set("fanSpeed",2.f); set("fanDepth",0.9f); set("plCut",2500.f); set("plRes",3.f); set("fanTurb",0.5f); set("airPressure",0.6f); break;
+            case 5: set("src",2.f); set("fanMode",5.f); set("fanSpeed",8.f); set("fanDepth",0.6f); set("plCut",12000.f); set("airPressure",0.85f); break;
+            case 6: set("src",5.f); set("fanMode",11.f); set("fanSpeed",1.f); set("fanDepth",0.7f); set("breath",0.9f); set("plCut",5000.f); set("airPressure",0.9f); break;
+            default: break;
+        }
+        repaint();
+    }
+
+    void resized() override {
+        const int kx[8] = { 352, 436, 520, 604, 352, 436, 520, 604 };
+        const int ky[8] = { 186, 186, 186, 186, 272, 272, 272, 272 };
+        for (int i = 0; i < 8; ++i) knobs[i]->setBounds(kx[i], ky[i], 72, 72);
+        sync.setBounds(352, 350, 70, 26); rev.setBounds(430, 350, 70, 26);
+        seqRate.setBounds(510, 352, 166, 22);
+        for (int i = 0; i < 8; ++i) seq[i]->setBounds(352 + i * 41, 396, 36, 36);
+        srcBox.setBounds(352, 440, 160, 26); modeBox.setBounds(520, 440, 156, 26);
+    }
+
+private:
+    const char* presetNames[7] = { "INIT PATCH", "TURBINE DRIFT", "NIGHT SWEEP", "CYBER CHOIR", "GHOST FORMANT", "NEON PULSE", "AMBER SHIFT" };
+    TurbineProcessor& proc; ThermalLnF lnf;
+    juce::Image bg, housing;
+    juce::dsp::FFT fft;
+    std::array<float, 2048> fftData{};
+    std::array<float, 1024> win{};
+    std::array<float, 48> bars{};
+    std::vector<std::unique_ptr<juce::Slider>> knobs;
+    std::vector<std::unique_ptr<juce::TextButton>> seq;
+    std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>> att;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> srcAtt, modeAtt;
+    juce::Slider seqRate; juce::TextButton sync, rev; juce::ComboBox srcBox, modeBox;
+    juce::String kLabel[8];
+    const int whiteSemi[14] = { 0,2,4,5,7,9,11,12,14,16,17,19,21,23 };
+    const int blackAfter[7] = { 0,1,-1,3,4,5,-1 };
+    float phase = 0.f, lvl = 0.f; int activeNote = -1, presetIndex = -1;
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(TurbineEditor)
+};
