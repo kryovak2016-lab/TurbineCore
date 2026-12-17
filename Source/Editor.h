@@ -24,7 +24,7 @@ public:
     juce::Colour getSecondaryColour() const noexcept
     {
         if (currentSkin == 1) return juce::Colour(0xff10b981);
-        if (currentSkin == 2) return juce::Colour(0xffd9480c);
+        if (currentSkin == 2) return juce::Colour(0xffd9480c); 
         return juce::Colour(0xff0ea5e9);
     }
 
@@ -290,11 +290,10 @@ public:
         }
 
         turbineRect = modTurbine.withTrimmedTop(26).reduced(14.0f);
-        scopeRect   = modMonitor.withTrimmedTop(26).reduced(12.0f).removeLeftWidth(modMonitor.getWidth() * 0.62f);
-        vuRect      = modMonitor.withTrimmedTop(26).reduced(12.0f).removeRightWidth(modMonitor.getWidth() * 0.30f);
-
-        blueCapsuleRect = modCapsules.withTrimmedTop(26).reduced(14.0f).removeTopWidth(modCapsules.getHeight() * 0.34f);
-        redCapsuleRect  = modCapsules.withTrimmedTop(26).reduced(14.0f).withTrimmedBottom(modCapsules.getHeight() * 0.30f).removeTopWidth(modCapsules.getHeight() * 0.18f);
+        scopeRect   = modMonitor.withTrimmedTop(26).reduced(12.0f).withTrimmedLeft(modMonitor.getWidth() * 0.62f);
+        vuRect      = modMonitor.withTrimmedTop(26).reduced(12.0f).withTrimmedRight(modMonitor.getWidth() * 0.30f);
+        blueCapsuleRect = modCapsules.withTrimmedTop(26).reduced(14.0f).withTrimmedTop(modCapsules.getHeight() * 0.34f);
+        redCapsuleRect  = modCapsules.withTrimmedTop(26).reduced(14.0f).withTrimmedBottom(modCapsules.getHeight() * 0.30f).withTrimmedTop(modCapsules.getHeight() * 0.18f);
 
         placeKnobs(modAirflow, { &pressureKnob, &turbulenceKnob, &breathKnob, &driftKnob });
         placeKnobs(modFilter,  { &cutoffKnob, &resKnob, &rpmKnob });
@@ -400,7 +399,7 @@ private:
         const juce::Colour botBg = (activeSkin == 2) ? juce::Colour(0xff050201) : (activeSkin == 1) ? juce::Colour(0xff030704) : juce::Colour(0xff040811);
         g.setGradientFill(juce::ColourGradient(topBg, r.getX(), r.getY(), botBg, r.getX(), r.getBottom(), false));
         g.fillRoundedRectangle(r, 8.0f);
-        juce::Rectangle<float> head = r.removeFromTop(26.0f);
+        juce::Rectangle<float> head(r.getX(), r.getY(), r.getWidth(), 26.0f);
         g.setGradientFill(juce::ColourGradient(accent.withAlpha(0.18f), head.getX(), head.getY(), juce::Colours::transparentBlack, head.getX(), head.getBottom(), false));
         g.fillRoundedRectangle(head, 8.0f);
         g.setColour(accent.withAlpha(0.5f));
