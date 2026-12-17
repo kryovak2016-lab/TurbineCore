@@ -54,7 +54,6 @@ public:
         setSize(980, 640); setResizable(false, false); setLookAndFeel(&lnf);
         for (int i = 0; i < 1024; ++i) win[i] = 0.5f * (1.f - std::cos(juce::MathConstants<float>::twoPi * (float)i / 1023.f));
         paintAssets();
-        
         const char* kId[8] = { "fanSpeed", "airPressure", "breath", "master", "fanDepth", "fanTurb", "plCut", "plRes" };
         const char* kLb[8] = { "FAN", "AIRFLOW", "BREATH", "MASTER", "DEPTH", "TURB", "CUTOFF", "RES" };
         for (int i = 0; i < 8; ++i) {
@@ -69,14 +68,13 @@ public:
         seqRate.setTextBoxStyle(juce::Slider::NoTextBox, true, 0, 0);
         addAndMakeVisible(seqRate);
         att.push_back(std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(proc.apvts, "seqRate", seqRate));
-        
         const char* sId[8] = { "seq1", "seq2", "seq3", "seq4", "seq5", "seq6", "seq7", "seq8" };
         for (int i = 0; i < 8; ++i) {
             auto b = std::make_unique<juce::TextButton>(juce::String(i + 1));
             b->setClickingTogglesState(true);
-            b->onClick = [this, id = sId[i]] { 
+            b->onClick = [this, id = juce::String(sId[i])] {
                 if (auto* param = proc.apvts.getParameter(id))
-                    param->setValueNotifyingHost(param->getValue() > 0.5f ? 0.f : 1.f); 
+                    param->setValueNotifyingHost(param->getValue() > 0.5f ? 0.f : 1.f);
             };
             addAndMakeVisible(*b); seq.push_back(std::move(b));
         }
@@ -86,12 +84,10 @@ public:
         rev.setButtonText("REV AIR"); rev.setClickingTogglesState(true);
         rev.onClick = [this] { if (auto* p = proc.apvts.getParameter("airReverse")) p->setValueNotifyingHost(rev.getToggleState() ? 1.f : 0.f); };
         addAndMakeVisible(rev);
-        
-        for (int i = 0; i < P::srcNames.size(); ++i) srcBox.addItem(P::srcNames[i], i + 1);
+        for (int i = 0; i < TurbineProcessor::srcNames.size(); ++i) srcBox.addItem(TurbineProcessor::srcNames[i], i + 1);
         addAndMakeVisible(srcBox);
         srcAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(proc.apvts, "src", srcBox);
-        
-        for (int i = 0; i < P::fanModes.size(); ++i) modeBox.addItem(P::fanModes[i], i + 1);
+        for (int i = 0; i < TurbineProcessor::fanModes.size(); ++i) modeBox.addItem(TurbineProcessor::fanModes[i], i + 1);
         addAndMakeVisible(modeBox);
         modeAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(proc.apvts, "fanMode", modeBox);
         startTimerHz(30);
@@ -143,19 +139,19 @@ public:
           for (int i = 0; i < 24; ++i) { float a = juce::MathConstants<float>::twoPi * (float)i / 24.f;
               g.drawLine(c.x + std::cos(a) * 128.f, c.y + std::sin(a) * 128.f, c.x + std::cos(a) * 140.f, c.y + std::sin(a) * 140.f, 3.f); }
           g.setColour(thermal::panel);
-          for (auto q : { juce::Point<float>(24.f,24.f), juce::Point<float>(276.f,24.f), juce::Point<float>(24.f,276.f), juce::Point<float>(276.f,276.f) })
+          for (auto q : { juce::Point<float>(24.f, 24.f), juce::Point<float>(276.f, 24.f), juce::Point<float>(24.f, 276.f), juce::Point<float>(276.f, 276.f) })
               g.fillEllipse(q.x - 7.f, q.y - 7.f, 14.f, 14.f);
         }
     }
 
     void updateSpectrum() {
-        double sr = proc.getSampleRate(); if (sr <= 0) return;
+        double srate = proc.getSampleRate(); if (srate <= 0) return;
         std::array<float, 1024> ord{};
         { juce::SpinLock::ScopedLockType sl(proc.scopeLock);
           for (int i = 0; i < 1024; ++i) ord[i] = proc.scopeBuf[(proc.scopePos + i) & 1023]; }
         for (int i = 0; i < 1024; ++i) { fftData[i] = ord[i] * win[i]; fftData[1024 + i] = 0.f; }
         fft.performFrequencyOnlyForwardTransform(fftData.data());
-        float binHz = (float)(sr / 1024.0);
+        float binHz = (float)(srate / 1024.0);
         for (int b = 0; b < 48; ++b) {
             float f0 = 40.f * std::pow(16000.f / 40.f, (float)b / 48.f);
             float f1 = 40.f * std::pow(16000.f / 40.f, (float)(b + 1) / 48.f);
@@ -173,15 +169,12 @@ public:
         phase += 0.02f + (float)knobs[0]->getValue() * 0.09f;
         lvl = juce::jmax(proc.meterL.load(std::memory_order_relaxed), proc.meterR.load(std::memory_order_relaxed));
         updateSpectrum();
-        
         if (auto* p = proc.apvts.getParameter("fanSync")) sync.setToggleState(p->getValue() > 0.5f, juce::dontSendNotification);
         if (auto* p = proc.apvts.getParameter("airReverse")) rev.setToggleState(p->getValue() > 0.5f, juce::dontSendNotification);
-        
         const char* sId[8] = { "seq1", "seq2", "seq3", "seq4", "seq5", "seq6", "seq7", "seq8" };
-        for (int i = 0; i < 8; ++i) {
+        for (int i = 0; i < 8; ++i)
             if (auto* p = proc.apvts.getParameter(sId[i]))
                 seq[i]->setToggleState(p->getValue() > 0.5f, juce::dontSendNotification);
-        }
         repaint();
     }
 
