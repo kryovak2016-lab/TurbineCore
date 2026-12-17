@@ -116,6 +116,14 @@ public:
 
     void paint(juce::Graphics& g) override {
          g.fillAll(juce::Colour(0xff0a1220)); 
+            // Draw the main control panel background
+    auto panelBounds = juce::Rectangle<float>(80.0f, 130.0f, 740.0f, 240.0f);
+    g.setColour(juce::Colour(0xff0d121a)); // Dark slate blue (recessed look)
+    g.fillRoundedRectangle(panelBounds, 15.0f);
+    
+    // Draw the edge to make it pop
+    g.setColour(juce::Colour(0xff1e3050)); // Lighter blue edge
+    g.drawRoundedRectangle(panelBounds, 15.0f, 2.0f);
         drawFan(g); // The safe test
     }
 
