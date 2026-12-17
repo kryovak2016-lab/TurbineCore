@@ -145,8 +145,15 @@ public:
         g.setColour(juce::Colour(0xff0d121a));
         g.fillEllipse(ring.reduced(6.0f));
 
-        // Blades (Thermal Orange)
-        g.setColour(juce::Colour(0xffe87a18));
+       // Thermal fan: yellow at the hub, cyan at the tips.
+        juce::ColourGradient heat(
+            juce::Colour(0xffffdf7e), cx, cy,
+            juce::Colour(0xff5ee4ff), cx + R - 10.0f, cy,
+            true
+        );
+        heat.addColour(0.28, juce::Colour(0xffff537e));
+        heat.addColour(0.65, juce::Colour(0xff9b6aff));
+        g.setGradientFill(heat);
         for (int i = 0; i < 8; ++i) {
             float a = fanPhase + (juce::MathConstants<float>::twoPi * (float)i / 8.0f);
             g.drawLine(cx, cy,
