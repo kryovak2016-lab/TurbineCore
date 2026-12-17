@@ -2,43 +2,49 @@
 #include <JuceHeader.h>
 #include "Processor.h"
 
-struct WhiteLabLookAndFeel : public juce::LookAndFeel_V4 {
-    WhiteLabLookAndFeel() {
-        setColour(juce::Slider::backgroundColourId, juce::Colour(0xffe0e0e0));
-        setColour(juce::Slider::thumbColourId, juce::Colour(0xffff5722));
-        setColour(juce::Slider::trackColourId, juce::Colour(0xffff5722));
+struct ThermalLookAndFeel : public juce::LookAndFeel_V4 {
+    ThermalLookAndFeel() {
+        // Dark, industrial knob backgrounds
+        setColour(juce::Slider::backgroundColourId, juce::Colour(0xff0d121a));
+        setColour(juce::Slider::thumbColourId, juce::Colour(0xffe87a18)); // Thermal Orange
+        setColour(juce::Slider::trackColourId, juce::Colour(0xffe87a18));
         
-        setColour(juce::TextButton::buttonColourId, juce::Colour(0xfff0f0f0));
-        setColour(juce::TextButton::buttonOnColourId, juce::Colour(0xff212121));
-        setColour(juce::TextButton::textColourOnId, juce::Colour(0xffffffff));
-        setColour(juce::TextButton::textColourOffId, juce::Colour(0xff212121));
+        // Dark buttons
+        setColour(juce::TextButton::buttonColourId, juce::Colour(0xff0d121a));
+        setColour(juce::TextButton::buttonOnColourId, juce::Colour(0xffe87a18));
+        setColour(juce::TextButton::textColourOnId, juce::Colour(0xff0a1220));
+        setColour(juce::TextButton::textColourOffId, juce::Colour(0xffd0d5c0));
 
-        setColour(juce::ComboBox::backgroundColourId, juce::Colour(0xffffffff));
-        setColour(juce::ComboBox::textColourId, juce::Colour(0xff212121));
-        setColour(juce::ComboBox::outlineColourId, juce::Colour(0xffcccccc));
-        setColour(juce::ComboBox::arrowColourId, juce::Colour(0xffff5722));
+        // Dark dropdowns
+        setColour(juce::ComboBox::backgroundColourId, juce::Colour(0xff0d121a));
+        setColour(juce::ComboBox::textColourId, juce::Colour(0xffd0d5c0));
+        setColour(juce::ComboBox::outlineColourId, juce::Colour(0xff1e3050));
+        setColour(juce::ComboBox::arrowColourId, juce::Colour(0xffe87a18));
     }
 
     void drawRotarySlider(juce::Graphics& g, int x, int y, int width, int height, float sliderPos,
                           const float rotaryStartAngle, const float rotaryEndAngle, juce::Slider&) override {
-        auto outline = juce::Colour(0xffe0e0e0);
-        auto fill = juce::Colour(0xffff5722); 
+        auto outline = juce::Colour(0xff1e3050); // Dark blue/grey track
+        auto fill = juce::Colour(0xffe87a18);    // Thermal Orange active track
         auto bounds = juce::Rectangle<int>(x, y, width, height).toFloat().reduced(10);
         auto radius = bounds.getWidth() / 2.0f;
         auto toAngle = rotaryStartAngle + sliderPos * (rotaryEndAngle - rotaryStartAngle);
         auto lineW = 6.0f;
 
+        // Background arc
         juce::Path bgArc;
         bgArc.addArc(bounds.getX(), bounds.getY(), bounds.getWidth(), bounds.getHeight(), rotaryStartAngle, rotaryEndAngle, true);
         g.setColour(outline);
         g.strokePath(bgArc, juce::PathStrokeType(lineW));
 
+        // Active arc
         juce::Path fgArc;
         fgArc.addArc(bounds.getX(), bounds.getY(), bounds.getWidth(), bounds.getHeight(), rotaryStartAngle, toAngle, true);
         g.setColour(fill);
         g.strokePath(fgArc, juce::PathStrokeType(lineW));
 
-        g.setColour(juce::Colour(0xffffffff));
+        // Knob body (dark metal)
+        g.setColour(juce::Colour(0xff0d0e0b));
         g.fillEllipse(bounds.reduced(radius * 0.4f));
         g.setColour(outline);
         g.drawEllipse(bounds.reduced(radius * 0.4f), 2.0f);
@@ -50,24 +56,24 @@ public:
     TurbineEditor(TurbineProcessor& p)
         : AudioProcessorEditor(&p), processor(p) {
         setSize(900, 550);
-        setLookAndFeel(&whiteLabLnF);
+        setLookAndFeel(&thermalLnF); // Switched to Thermal LookAndFeel
 
-        titleLabel.setText("TURBINES", juce::dontSendNotification);
+        titleLabel.setText("TURBINE CORE", juce::dontSendNotification);
         titleLabel.setFont(juce::Font(40.0f, juce::Font::bold));
-        titleLabel.setColour(juce::Label::textColourId, juce::Colour(0xff212121));
+        titleLabel.setColour(juce::Label::textColourId, juce::Colour(0xffe87a18)); // Thermal Orange Title
         addAndMakeVisible(titleLabel);
 
-        subtitleLabel.setText("WHITE LAB // AIRFLOW ENGINE", juce::dontSendNotification);
+        subtitleLabel.setText("NEBULA // THERMAL COCKPIT", juce::dontSendNotification);
         subtitleLabel.setFont(juce::Font(14.0f));
-        subtitleLabel.setColour(juce::Label::textColourId, juce::Colour(0xff757575));
+        subtitleLabel.setColour(juce::Label::textColourId, juce::Colour(0xff7a8068)); // Dim amber subtitle
         addAndMakeVisible(subtitleLabel);
 
-        // KNOBS - Using string IDs to match Processor.cpp
+        // KNOBS
         auto setupKnob = [&](juce::Slider& s, const char* paramId) {
             s.setSliderStyle(juce::Slider::RotaryVerticalDrag);
             s.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 100, 20);
             s.setRange(0.0, 1.0);
-            s.setColour(juce::Slider::textBoxTextColourId, juce::Colour(0xff757575));
+            s.setColour(juce::Slider::textBoxTextColourId, juce::Colour(0xffd0d5c0)); // Readable text
             addAndMakeVisible(s);
             attachments.push_back(std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(processor.apvts, paramId, s));
         };
@@ -90,7 +96,7 @@ public:
         // SKIN BUTTONS
         btnNight.setButtonText("NIGHT OPS");
         btnThermal.setButtonText("THERMAL");
-        btnWhite.setButtonText("WHITE LAB");
+        btnWhite.setButtonText("NEBULA");
         btnWhite.setToggleState(true, juce::dontSendNotification);
         addAndMakeVisible(btnNight);
         addAndMakeVisible(btnThermal);
@@ -100,7 +106,6 @@ public:
         btnThermal.onClick = [this]() { setSkin(1); };
         btnWhite.onClick = [this]() { setSkin(2); };
 
-        // Start the timer for the fan animation
         startTimerHz(30);
     }
 
@@ -109,7 +114,6 @@ public:
     }
 
     void timerCallback() override {
-        // Spin faster when Fan Speed knob is turned up
         fanPhase += 0.03f + (float)fanSlider.getValue() * 0.12f;
         repaint();
     }
@@ -120,11 +124,11 @@ public:
 
         // 2. Recessed control panel
         auto panelBounds = juce::Rectangle<float>(80.0f, 130.0f, 740.0f, 240.0f);
-        g.setColour(juce::Colour(0xff0d121a)); // Dark slate blue (recessed look)
+        g.setColour(juce::Colour(0xff0d121a)); 
         g.fillRoundedRectangle(panelBounds, 15.0f);
         
         // 3. Panel edge highlight
-        g.setColour(juce::Colour(0xff1e3050)); // Lighter blue edge
+        g.setColour(juce::Colour(0xff1e3050)); 
         g.drawRoundedRectangle(panelBounds, 15.0f, 2.0f);
 
         // 4. Draw the fan
@@ -132,18 +136,17 @@ public:
     }
 
     void drawFan(juce::Graphics& g) {
-        // Bottom-right empty zone
         const float cx = 765.0f, cy = 465.0f, R = 62.0f;
         auto ring = juce::Rectangle<float>(cx - R, cy - R, R * 2.0f, R * 2.0f);
 
         // Housing
-        g.setColour(juce::Colour(0xffe0e0e0));
+        g.setColour(juce::Colour(0xff1e3050));
         g.drawEllipse(ring, 3.0f);
-        g.setColour(juce::Colour(0xffcccccc));
-        g.drawEllipse(ring.reduced(6.0f), 1.0f);
+        g.setColour(juce::Colour(0xff0d121a));
+        g.fillEllipse(ring.reduced(6.0f));
 
-        // Blades
-        g.setColour(juce::Colour(0xffff5722));
+        // Blades (Thermal Orange)
+        g.setColour(juce::Colour(0xffe87a18));
         for (int i = 0; i < 8; ++i) {
             float a = fanPhase + (juce::MathConstants<float>::twoPi * (float)i / 8.0f);
             g.drawLine(cx, cy,
@@ -151,15 +154,16 @@ public:
                        cy + std::sin(a) * (R - 10.0f), 3.0f);
         }
 
-        // Hub
-        g.setColour(juce::Colour(0xffff5722).withAlpha(0.25f));
+        // Hub Glow
+        g.setColour(juce::Colour(0xffe87a18).withAlpha(0.25f));
         g.fillEllipse(juce::Rectangle<float>(cx - 22.0f, cy - 22.0f, 44.0f, 44.0f));
-        g.setColour(juce::Colour(0xffff5722));
+        g.setColour(juce::Colour(0xffe87a18));
         g.fillEllipse(juce::Rectangle<float>(cx - 10.0f, cy - 10.0f, 20.0f, 20.0f));
         g.setColour(juce::Colour(0xffffffff));
         g.fillEllipse(juce::Rectangle<float>(cx - 4.0f, cy - 4.0f, 8.0f, 8.0f));
 
-        g.setColour(juce::Colour(0xff757575));
+        // Fan Label
+        g.setColour(juce::Colour(0xffe87a18));
         g.setFont(juce::Font(10.0f, juce::Font::bold));
         g.drawText("TURBINE CORE", juce::Rectangle<float>(cx - 60.0f, cy + R + 4.0f, 120.0f, 16.0f), juce::Justification::centred);
     }
@@ -188,7 +192,7 @@ private:
     }
 
     TurbineProcessor& processor;
-    WhiteLabLookAndFeel whiteLabLnF;
+    ThermalLookAndFeel thermalLnF; // Updated name
     float fanPhase = 0.0f;
 
     juce::Label titleLabel, subtitleLabel;
