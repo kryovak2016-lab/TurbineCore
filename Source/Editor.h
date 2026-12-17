@@ -174,17 +174,17 @@ public:
     }
 
     void paint(juce::Graphics& g) override {
-        g.drawImage(bg, 0, 0);
+        g.drawImageAt(bg, 0, 0);
         g.setColour(thermal::hot); g.setFont(juce::Font(juce::FontOptions("Consolas", 20.f, juce::Font::bold)));
         g.drawText("TURBINES", 22, 18, 200, 26, juce::Justification::left);
-        g.setColour(thermal::hud); g.setFont(juce::Font(juce::FontOptions("Consolas", 11.f)));
+        g.setColour(thermal::hud); g.setFont(juce::Font(juce::FontOptions("Consolas", 11.f, juce::Font::plain)));
         g.drawText("THERMAL COCKPIT // AIRFLOW ENGINE", 22, 44, 300, 16, juce::Justification::left);
         g.setColour(thermal::heat); g.setFont(juce::Font(juce::FontOptions("Consolas", 15.f, juce::Font::bold)));
         g.drawText(presetIndex >= 0 ? presetNames[presetIndex] : "CUSTOM PATCH", 340, 100, 300, 22, juce::Justification::centred);
         g.setFont(juce::Font(juce::FontOptions("Consolas", 9.f, juce::Font::bold)));
         g.setColour(thermal::hud); g.drawText("TURBINE CORE", 24, 168, 120, 12, juce::Justification::left);
         g.drawText("MUTATION // AIRFLOW", 352, 168, 200, 12, juce::Justification::left);
-        g.drawImage(housing, 20, 170);
+        g.drawImageAt(housing, 20, 170);
         auto c = juce::Point<float>(170, 320); float R = 104.f;
         g.setColour(thermal::heat.withAlpha(0.18f)); g.fillEllipse(c.x - R * 1.1f, c.y - R * 1.1f, R * 2.2f, R * 2.2f);
         for (int i = 0; i < 7; ++i) {
@@ -234,7 +234,7 @@ public:
         g.setColour(thermal::heat); g.drawRoundedRectangle(pr, 6, 1.f);
         g.setColour(thermal::hot); g.setFont(juce::Font(juce::FontOptions("Consolas", 12.f, juce::Font::bold)));
         g.drawText("FLUTE PRESETS", pr.reduced(10, 8).removeFromTop(18), juce::Justification::left);
-        g.setFont(juce::Font(juce::FontOptions("Consolas", 12.f)));
+        g.setFont(juce::Font(juce::FontOptions("Consolas", 12.f, juce::Font::plain)));
         for (int i = 0; i < 7; ++i) {
             auto row = juce::Rectangle<float>(716, 200 + i * 37.f, 238, 32);
             if (i == presetIndex) { g.setColour(thermal::heat.withAlpha(0.85f)); g.fillRoundedRectangle(row, 3); }
@@ -242,7 +242,7 @@ public:
             g.drawText(presetNames[i], row.reduced(10, 0), juce::Justification::left);
         }
         drawKeys(g);
-        g.setColour(thermal::hud.withAlpha(0.7f)); g.setFont(juce::Font(juce::FontOptions("Consolas", 9.f)));
+        g.setColour(thermal::hud.withAlpha(0.7f)); g.setFont(juce::Font(juce::FontOptions("Consolas", 9.f, juce::Font::plain)));
         g.drawText("CRABCLAW AUDIO // FX CHAIN LIVES IN TIDE", 640, 620, 320, 12, juce::Justification::right);
     }
 
