@@ -50,10 +50,11 @@ public:
     juce::MidiKeyboardState& getKeyboardState() noexcept { return keyboardState; }
     TurbineDSP::AirflowEngine& getAirflowEngine() noexcept { return airflowEngine; }
 
-    juce::AudioProcessorValueTreeState apvts;
+    juce::AudioProcessorValueTreeState apvts; juce::MidiBuffer uiMidi;
+    juce::CriticalSection uiMidiLock;
 
 private:
-    struct WindVoice
+    struct WindVoice 
     {
         bool active = false;
         int midiNote = 60;
