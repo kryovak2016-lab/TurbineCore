@@ -54,7 +54,8 @@ public:
         setSize(980, 640); setResizable(false, false); setLookAndFeel(&lnf);
         for (int i = 0; i < 1024; ++i) win[i] = 0.5f * (1.f - std::cos(juce::MathConstants<float>::twoPi * (float)i / 1023.f));
         paintAssets();
-        const char* kId[8] = { P::fanSpeed, P::airPressure, P::breath, P::master, P::fanDepth, P::fanTurb, P::plCut, P::plRes };
+        
+        const char* kId[8] = { "fanSpeed", "airPressure", "breath", "master", "fanDepth", "fanTurb", "plCut", "plRes" };
         const char* kLb[8] = { "FAN", "AIRFLOW", "BREATH", "MASTER", "DEPTH", "TURB", "CUTOFF", "RES" };
         for (int i = 0; i < 8; ++i) {
             auto s = std::make_unique<juce::Slider>();
@@ -67,26 +68,32 @@ public:
         seqRate.setSliderStyle(juce::Slider::LinearHorizontal);
         seqRate.setTextBoxStyle(juce::Slider::NoTextBox, true, 0, 0);
         addAndMakeVisible(seqRate);
-        att.push_back(std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(proc.apvts, P::seqRate, seqRate));
-        const char* sId[8] = { P::seq1,P::seq2,P::seq3,P::seq4,P::seq5,P::seq6,P::seq7,P::seq8 };
+        att.push_back(std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(proc.apvts, "seqRate", seqRate));
+        
+        const char* sId[8] = { "seq1", "seq2", "seq3", "seq4", "seq5", "seq6", "seq7", "seq8" };
         for (int i = 0; i < 8; ++i) {
             auto b = std::make_unique<juce::TextButton>(juce::String(i + 1));
             b->setClickingTogglesState(true);
-            b->onClick = [this, i] { proc.apvts.getParameter(sId[i])->setValueNotifyingHost(proc.apvts.getRawParameterValue(sId[i])->load() > 0.5f ? 0.f : 1.f); };
+            b->onClick = [this, id = sId[i]] { 
+                if (auto* param = proc.apvts.getParameter(id))
+                    param->setValueNotifyingHost(param->getValue() > 0.5f ? 0.f : 1.f); 
+            };
             addAndMakeVisible(*b); seq.push_back(std::move(b));
         }
         sync.setButtonText("SYNC"); sync.setClickingTogglesState(true);
-        sync.onClick = [this] { proc.apvts.getParameter(P::fanSync)->setValueNotifyingHost(sync.getToggleState() ? 1.f : 0.f); };
+        sync.onClick = [this] { if (auto* p = proc.apvts.getParameter("fanSync")) p->setValueNotifyingHost(sync.getToggleState() ? 1.f : 0.f); };
         addAndMakeVisible(sync);
         rev.setButtonText("REV AIR"); rev.setClickingTogglesState(true);
-        rev.onClick = [this] { proc.apvts.getParameter(P::airReverse)->setValueNotifyingHost(rev.getToggleState() ? 1.f : 0.f); };
+        rev.onClick = [this] { if (auto* p = proc.apvts.getParameter("airReverse")) p->setValueNotifyingHost(rev.getToggleState() ? 1.f : 0.f); };
         addAndMakeVisible(rev);
+        
         for (int i = 0; i < P::srcNames.size(); ++i) srcBox.addItem(P::srcNames[i], i + 1);
         addAndMakeVisible(srcBox);
-        srcAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(proc.apvts, P::L(0, "src"), srcBox);
+        srcAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(proc.apvts, "src", srcBox);
+        
         for (int i = 0; i < P::fanModes.size(); ++i) modeBox.addItem(P::fanModes[i], i + 1);
         addAndMakeVisible(modeBox);
-        modeAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(proc.apvts, P::fanMode, modeBox);
+        modeAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(proc.apvts, "fanMode", modeBox);
         startTimerHz(30);
     }
     ~TurbineEditor() override { setLookAndFeel(nullptr); }
@@ -166,10 +173,15 @@ public:
         phase += 0.02f + (float)knobs[0]->getValue() * 0.09f;
         lvl = juce::jmax(proc.meterL.load(std::memory_order_relaxed), proc.meterR.load(std::memory_order_relaxed));
         updateSpectrum();
-        sync.setToggleState(proc.apvts.getRawParameterValue(P::fanSync)->load() > 0.5f, juce::dontSendNotification);
-        rev.setToggleState(proc.apvts.getRawParameterValue(P::airReverse)->load() > 0.5f, juce::dontSendNotification);
-        const char* sId[8] = { P::seq1,P::seq2,P::seq3,P::seq4,P::seq5,P::seq6,P::seq7,P::seq8 };
-        for (int i = 0; i < 8; ++i) seq[i]->setToggleState(proc.apvts.getRawParameterValue(sId[i])->load() > 0.5f, juce::dontSendNotification);
+        
+        if (auto* p = proc.apvts.getParameter("fanSync")) sync.setToggleState(p->getValue() > 0.5f, juce::dontSendNotification);
+        if (auto* p = proc.apvts.getParameter("airReverse")) rev.setToggleState(p->getValue() > 0.5f, juce::dontSendNotification);
+        
+        const char* sId[8] = { "seq1", "seq2", "seq3", "seq4", "seq5", "seq6", "seq7", "seq8" };
+        for (int i = 0; i < 8; ++i) {
+            if (auto* p = proc.apvts.getParameter(sId[i]))
+                seq[i]->setToggleState(p->getValue() > 0.5f, juce::dontSendNotification);
+        }
         repaint();
     }
 
@@ -301,44 +313,3 @@ public:
                 p->setValueNotifyingHost(p->convertTo0to1(v));
         };
         switch (i) {
-            case 0: set(P::L(0,"src"),1.f); set(P::fanMode,3.f); set(P::fanSpeed,2.f); set(P::fanDepth,0.6f); set(P::breath,0.6f); set(P::master,0.f); set(P::plCut,9000.f); set(P::plRes,0.7f); set(P::fanTurb,0.2f); set(P::seqRate,1.f); set(P::airPressure,0.8f); break;
-            case 1: set(P::L(0,"src"),1.f); set(P::fanMode,0.f); set(P::fanSpeed,0.6f); set(P::fanDepth,0.8f); set(P::breath,0.8f); set(P::plCut,6000.f); set(P::fanTurb,0.35f); set(P::airPressure,0.9f); break;
-            case 2: set(P::L(0,"src"),2.f); set(P::fanMode,6.f); set(P::fanSpeed,3.f); set(P::fanDepth,0.7f); set(P::plCut,3000.f); set(P::plRes,2.f); set(P::fanTurb,0.6f); set(P::airPressure,0.7f); break;
-            case 3: set(P::L(0,"src"),4.f); set(P::fanMode,1.f); set(P::fanSpeed,4.f); set(P::fanDepth,0.5f); set(P::plCut,8000.f); set(P::breath,0.7f); set(P::airPressure,0.8f); break;
-            case 4: set(P::L(0,"src"),3.f); set(P::fanMode,7.f); set(P::fanSpeed,2.f); set(P::fanDepth,0.9f); set(P::plCut,2500.f); set(P::plRes,3.f); set(P::fanTurb,0.5f); set(P::airPressure,0.6f); break;
-            case 5: set(P::L(0,"src"),2.f); set(P::fanMode,5.f); set(P::fanSpeed,8.f); set(P::fanDepth,0.6f); set(P::plCut,12000.f); set(P::airPressure,0.85f); break;
-            case 6: set(P::L(0,"src"),5.f); set(P::fanMode,11.f); set(P::fanSpeed,1.f); set(P::fanDepth,0.7f); set(P::breath,0.9f); set(P::plCut,5000.f); set(P::airPressure,0.9f); break;
-            default: break;
-        }
-        repaint();
-    }
-
-    void resized() override {
-        const int kx[8] = { 352, 436, 520, 604, 352, 436, 520, 604 };
-        const int ky[8] = { 186, 186, 186, 186, 272, 272, 272, 272 };
-        for (int i = 0; i < 8; ++i) knobs[i]->setBounds(kx[i], ky[i], 72, 72);
-        sync.setBounds(352, 350, 70, 26); rev.setBounds(430, 350, 70, 26);
-        seqRate.setBounds(510, 352, 166, 22);
-        for (int i = 0; i < 8; ++i) seq[i]->setBounds(352 + i * 41, 396, 36, 36);
-        srcBox.setBounds(352, 440, 160, 26); modeBox.setBounds(520, 440, 156, 26);
-    }
-
-private:
-    const char* presetNames[7] = { "INIT PATCH", "TURBINE DRIFT", "NIGHT SWEEP", "CYBER CHOIR", "GHOST FORMANT", "NEON PULSE", "AMBER SHIFT" };
-    TurbineProcessor& proc; ThermalLnF lnf;
-    juce::Image bg, housing;
-    juce::dsp::FFT fft;
-    std::array<float, 2048> fftData{};
-    std::array<float, 1024> win{};
-    std::array<float, 48> bars{};
-    std::vector<std::unique_ptr<juce::Slider>> knobs;
-    std::vector<std::unique_ptr<juce::TextButton>> seq;
-    std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>> att;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> srcAtt, modeAtt;
-    juce::Slider seqRate; juce::TextButton sync, rev; juce::ComboBox srcBox, modeBox;
-    juce::String kLabel[8];
-    const int whiteSemi[14] = { 0,2,4,5,7,9,11,12,14,16,17,19,21,23 };
-    const int blackAfter[7] = { 0,1,-1,3,4,5,-1 };
-    float phase = 0.f, lvl = 0.f; int activeNote = -1, presetIndex = -1;
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(TurbineEditor)
-};
