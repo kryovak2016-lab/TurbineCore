@@ -1,1 +1,26 @@
+#pragma once
+#include <juce_gui_basics/juce_gui_basics.h>
 
+namespace turbinecore
+{
+struct Skin
+{
+    juce::String name;
+    juce::Colour bg, cardBg, cardEdge, cardInnerShadow;
+    juce::Colour accent, accentDim, accentGlow;
+    juce::Colour text, textDim;
+    juce::Colour lit, unlit, unlitEdge, unlitInner;
+    juce::Colour knobBody, knobEdge, knobHighlight;
+    juce::Colour meterOk, meterHot;
+    juce::Colour fanBlade, fanHub, hazard;
+
+    static Skin thermal()    { return { "THERMAL",
+        0xff0d0e0b, 0xff151712, 0xff2a2d24, 0xff000000,
+        0xffe87a18, 0x88e87a18, 0x33ff9a40,
+        0xffd0d5c0, 0xff7a8068,
+        0xff2a3020, 0xff141810, 0xff2e3424, 0xff0a0c08,
+        0xff1a1e16, 0xff3a4030, 0xff4a5040,
+        0xff60a040, 0xffff3020,
+        0xffc86010, 0xff8090a0, 0xffffc020 }; }
+};
+} // namespace turbinecore
