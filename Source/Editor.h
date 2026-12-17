@@ -1,14 +1,13 @@
 #pragma once
 #include <JuceHeader.h>
-#include "Ui.h"
+#include "Processor.h"
 
-// Custom LookAndFeel for the White Lab aesthetic
 struct WhiteLabLookAndFeel : public juce::LookAndFeel_V4 {
     WhiteLabLookAndFeel() {
         setColour(juce::Slider::backgroundColourId, juce::Colour(0xffe0e0e0));
-        setColour(juce::Slider::thumbColourId, juce::Colour(0xffff5722)); // Vibrant Orange
+        setColour(juce::Slider::thumbColourId, juce::Colour(0xffff5722));
         setColour(juce::Slider::trackColourId, juce::Colour(0xffff5722));
-
+        
         setColour(juce::TextButton::buttonColourId, juce::Colour(0xfff0f0f0));
         setColour(juce::TextButton::buttonOnColourId, juce::Colour(0xff212121));
         setColour(juce::TextButton::textColourOnId, juce::Colour(0xffffffff));
@@ -21,9 +20,9 @@ struct WhiteLabLookAndFeel : public juce::LookAndFeel_V4 {
     }
 
     void drawRotarySlider(juce::Graphics& g, int x, int y, int width, int height, float sliderPos,
-                          const float rotaryStartAngle, const float rotaryEndAngle, juce::Slider& slider) override {
+                          const float rotaryStartAngle, const float rotaryEndAngle, juce::Slider&) override {
         auto outline = juce::Colour(0xffe0e0e0);
-        auto fill = juce::Colour(0xffff5722);
+        auto fill = juce::Colour(0xffff5722); 
         auto bounds = juce::Rectangle<int>(x, y, width, height).toFloat().reduced(10);
         auto radius = bounds.getWidth() / 2.0f;
         auto toAngle = rotaryStartAngle + sliderPos * (rotaryEndAngle - rotaryStartAngle);
@@ -44,10 +43,6 @@ struct WhiteLabLookAndFeel : public juce::LookAndFeel_V4 {
         g.setColour(outline);
         g.drawEllipse(bounds.reduced(radius * 0.4f), 2.0f);
     }
-
-    juce::Font getLabelFont(juce::Label& label) override {
-        return juce::Font(juce::FontOptions("Helvetica Neue", 14.0f, juce::Font::plain));
-    }
 };
 
 class TurbineEditor : public juce::AudioProcessorEditor, public juce::Timer {
@@ -58,16 +53,17 @@ public:
         setLookAndFeel(&whiteLabLnF);
 
         titleLabel.setText("TURBINES", juce::dontSendNotification);
-        titleLabel.setFont(juce::Font(juce::FontOptions("Helvetica Neue", 42.0f, juce::Font::bold)));
+        titleLabel.setFont(juce::Font(40.0f, juce::Font::bold));
         titleLabel.setColour(juce::Label::textColourId, juce::Colour(0xff212121));
         addAndMakeVisible(titleLabel);
 
         subtitleLabel.setText("WHITE LAB // AIRFLOW ENGINE", juce::dontSendNotification);
-        subtitleLabel.setFont(juce::Font(juce::FontOptions("Helvetica Neue", 12.0f, juce::Font::plain)));
-        subtitleLabel.setColour(juce::Label::textColourId, juce::Colour(0xff9e9e9e));
+        subtitleLabel.setFont(juce::Font(14.0f));
+        subtitleLabel.setColour(juce::Label::textColourId, juce::Colour(0xff757575));
         addAndMakeVisible(subtitleLabel);
 
-        auto setupKnob = [&](juce::Slider& s, const char* paramId, juce::String label) {
+        // KNOBS - Using string IDs to match Processor.cpp
+        auto setupKnob = [&](juce::Slider& s, const char* paramId) {
             s.setSliderStyle(juce::Slider::RotaryVerticalDrag);
             s.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 100, 20);
             s.setRange(0.0, 1.0);
@@ -76,20 +72,22 @@ public:
             attachments.push_back(std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(processor.apvts, paramId, s));
         };
 
-        setupKnob(fanSlider, P::fanSpeed, "FAN");
-        setupKnob(breathSlider, P::breath, "BREATH");
-        setupKnob(masterSlider, P::master, "MASTER");
+        setupKnob(fanSlider, "fanSpeed");
+        setupKnob(breathSlider, "breath");
+        setupKnob(masterSlider, "master");
 
-        auto setupBox = [&](juce::ComboBox& box, const juce::StringArray& items, const juce::String& paramId) {
+        // DROPDOWNS
+        auto setupBox = [&](juce::ComboBox& box, const juce::StringArray& items, const char* paramId) {
             for (int i = 0; i < items.size(); ++i) box.addItem(items[i], i + 1);
             box.setSelectedId(1, juce::dontSendNotification);
             addAndMakeVisible(box);
             boxAttachments.push_back(std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(processor.apvts, paramId, box));
         };
 
-        setupBox(sourceBox, P::srcNames, P::L(0, "src"));
-        setupBox(fanModeBox, P::fanModes, P::fanMode);
+        setupBox(sourceBox, TurbineProcessor::srcNames, "src");
+        setupBox(fanModeBox, TurbineProcessor::fanModes, "fanMode");
 
+        // SKIN BUTTONS
         btnNight.setButtonText("NIGHT OPS");
         btnThermal.setButtonText("THERMAL");
         btnWhite.setButtonText("WHITE LAB");
@@ -102,6 +100,7 @@ public:
         btnThermal.onClick = [this]() { setSkin(1); };
         btnWhite.onClick = [this]() { setSkin(2); };
 
+        // Start the timer for the fan animation
         startTimerHz(30);
     }
 
@@ -110,27 +109,28 @@ public:
     }
 
     void timerCallback() override {
+        // Spin faster when Fan Speed knob is turned up
         fanPhase += 0.03f + (float)fanSlider.getValue() * 0.12f;
         repaint();
     }
 
     void paint(juce::Graphics& g) override {
-        g.fillAll(juce::Colour(0xfff4f5f7));
-        drawFan(g);
+        g.fillAll(juce::Colour(0xfff4f5f7)); 
+        drawFan(g); // The safe test
     }
 
     void drawFan(juce::Graphics& g) {
-        // Empty zone bottom-right: x 650-880, y 390-540. Safe calls only.
+        // Bottom-right empty zone
         const float cx = 765.0f, cy = 465.0f, R = 62.0f;
         auto ring = juce::Rectangle<float>(cx - R, cy - R, R * 2.0f, R * 2.0f);
 
-        // outer housing ring
+        // Housing
         g.setColour(juce::Colour(0xffe0e0e0));
         g.drawEllipse(ring, 3.0f);
         g.setColour(juce::Colour(0xffcccccc));
         g.drawEllipse(ring.reduced(6.0f), 1.0f);
 
-        // blades = simple lines from hub, rotated by phase
+        // Blades
         g.setColour(juce::Colour(0xffff5722));
         for (int i = 0; i < 8; ++i) {
             float a = fanPhase + (juce::MathConstants<float>::twoPi * (float)i / 8.0f);
@@ -139,7 +139,7 @@ public:
                        cy + std::sin(a) * (R - 10.0f), 3.0f);
         }
 
-        // hub + glow (concentric ellipses, alpha only)
+        // Hub
         g.setColour(juce::Colour(0xffff5722).withAlpha(0.25f));
         g.fillEllipse(juce::Rectangle<float>(cx - 22.0f, cy - 22.0f, 44.0f, 44.0f));
         g.setColour(juce::Colour(0xffff5722));
@@ -147,9 +147,8 @@ public:
         g.setColour(juce::Colour(0xffffffff));
         g.fillEllipse(juce::Rectangle<float>(cx - 4.0f, cy - 4.0f, 8.0f, 8.0f));
 
-        // label
         g.setColour(juce::Colour(0xff757575));
-        g.setFont(juce::Font(juce::FontOptions("Helvetica Neue", 10.0f, juce::Font::bold)));
+        g.setFont(juce::Font(10.0f, juce::Font::bold));
         g.drawText("TURBINE CORE", juce::Rectangle<float>(cx - 60.0f, cy + R + 4.0f, 120.0f, 16.0f), juce::Justification::centred);
     }
 
@@ -171,7 +170,6 @@ public:
 
 private:
     void setSkin(int index) {
-        processor.apvts.getParameter(P::skin)->setValueNotifyingHost(index / 2.0f);
         btnNight.setToggleState(index == 0, juce::dontSendNotification);
         btnThermal.setToggleState(index == 1, juce::dontSendNotification);
         btnWhite.setToggleState(index == 2, juce::dontSendNotification);
