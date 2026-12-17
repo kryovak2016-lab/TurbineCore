@@ -712,4 +712,6 @@ private:
                 g.setColour(juce::Colour(0xff666666));
                 g.setFont(juce::FontOptions(8.5f, juce::Font::bold));
                 g.drawText("C" + juce::String(3 + i / 7), wr.toNearestInt().withTrimmedTop(38), juce::Justification::centred);
-            }
+             }
+        }
+    }
