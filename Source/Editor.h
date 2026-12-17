@@ -672,85 +672,44 @@ private:
         if (seqOn) { const float target = stepRects[static_cast<size_t>(curStep)].getCentreX(); playheadX = (playheadX <= 0.0f) ? target : (playheadX + (target - playheadX) * 0.35f); g.setColour(juce::Colours::white.withAlpha(0.85f)); g.fillRoundedRectangle(playheadX - 1.5f, stepRects[0].getY() - 4.0f, 3.0f, stepRects[0].getHeight() + 8.0f, 1.5f); drawRadialGlow(g, playheadX, stepRects[0].getCentreY(), 26.0f, juce::Colours::white.withAlpha(0.18f)); }
     }
 
-    void paintKeybed(juce::Graphics& g, juce::Colour accent)
+        void paintKeybed(juce::Graphics& g, juce::Colour accent)
     {
         const auto kb = modKeys.withTrimmedTop(26).reduced(8.0f);
+
+        // Subtle felt strip above keys
         g.setColour(accent.withAlpha(0.3f));
         g.fillRect(juce::Rectangle<float>(kb.getX(), kb.getY() - 2.0f, kb.getWidth(), 2.0f));
-        const float whiteW = kb.getWidth() / 14.0f;
+
+        const float keyW = kb.getWidth() / 14.0f;
+
         for (int i = 0; i < 14; ++i)
         {
+            // Map 14 uniform keys to C major scale over 2 octaves
             const int midi = 48 + (i / 7) * 12 + (i % 7 == 0 ? 0 : i % 7 == 1 ? 2 : i % 7 == 2 ? 4 : i % 7 == 3 ? 5 : i % 7 == 4 ? 7 : i % 7 == 5 ? 9 : 11);
             const bool pressed = processor.getKeyboardState().isNoteOn(1, midi);
-            const juce::Rectangle<float> wr(kb.getX() + static_cast<float>(i) * whiteW, kb.getY(), whiteW - 2.0f, kb.getHeight());
+            const juce::Rectangle<float> wr(kb.getX() + static_cast<float>(i) * keyW, kb.getY(), keyW - 2.0f, kb.getHeight());
+
+            // Glow when pressed
             if (pressed) drawRadialGlow(g, wr.getCentreX(), wr.getBottom(), wr.getWidth() * 0.8f, accent.withAlpha(0.4f));
+
+            // All-black gradient
             const juce::Colour keyTop = pressed ? accent.interpolatedWith(juce::Colour(0xff2a2a2a), 0.3f) : juce::Colour(0xff1a1a1a);
             const juce::Colour keyBot = pressed ? accent.interpolatedWith(juce::Colour(0xff0a0a0a), 0.5f) : juce::Colour(0xff050505);
             g.setGradientFill(juce::ColourGradient(keyTop, wr.getCentreX(), wr.getY(), keyBot, wr.getCentreX(), wr.getBottom(), false));
             g.fillRoundedRectangle(wr, 4.0f);
+
+            // Subtle edge highlight
             g.setColour(juce::Colours::white.withAlpha(pressed ? 0.15f : 0.08f));
             g.drawLine(wr.getX() + 2.0f, wr.getY() + 1.0f, wr.getRight() - 2.0f, wr.getY() + 1.0f, 1.0f);
+
+            // Dark border
             g.setColour(juce::Colour(0xff000000));
             g.drawRoundedRectangle(wr, 4.0f, 1.0f);
+
+            // Octave labels
             if (i % 7 == 0)
             {
                 g.setColour(juce::Colour(0xff666666));
                 g.setFont(juce::FontOptions(8.5f, juce::Font::bold));
                 g.drawText("C" + juce::String(3 + i / 7), wr.toNearestInt().withTrimmedTop(38), juce::Justification::centred);
             }
-        }
-    }
-
-    void paintHudChrome(juce::Graphics& g)
-    {
-        if (activeSkin != 2) return;
-        const int w = getWidth(), h = getHeight(); const juce::Colour ret = juce::Colour(0xff4ade80); g.setColour(ret.withAlpha(0.7f));
-        auto brk = [&](float x, float y, float dx, float dy) { g.drawLine(x, y, x + dx, y, 2.f); g.drawLine(x, y, x, y + dy, 2.f); };
-        brk(14, 14, 26, 26); brk((float)w - 14, 14, -26, 26); brk(14, (float)h - 14, 26, -26); brk((float)w - 14, (float)h - 14, -26, -26);
-        g.setFont(juce::FontOptions(9.0f, juce::Font::bold)); g.setColour(ret.withAlpha(0.6f)); g.drawText("VISOR MODE: IR", 16, h - 30, 160, 14, juce::Justification::left); g.drawText("THERMAL SIG: MAX", w - 176, h - 30, 160, 14, juce::Justification::right);
-    }
-
-    void paintGrainOverlay(juce::Graphics& g)
-    {
-        const int w = getWidth(), h = getHeight(); g.setColour(juce::Colours::black.withAlpha(activeSkin == 2 ? 0.18f : 0.10f)); for (int y = 0; y < h; y += 3) g.fillRect(juce::Rectangle<int>(0, y, w, 1));
-        const float band = std::fmod(hudSweep, static_cast<float>(h)); g.setColour(juce::Colour(0xff4ade80).withAlpha(0.045f)); g.fillRect(juce::Rectangle<float>(0, band - 60.0f, (float)w, 60.0f));
-        if (grainCache.isNull()) { grainCache = juce::Image(juce::Image::ARGB, 256, 256, true); juce::Image::BitmapData bd(grainCache, juce::Image::BitmapData::readWrite); juce::Random r(9); for (int y = 0; y < 256; ++y) for (int x = 0; x < 256; ++x) { const auto v = static_cast<juce::uint8>(r.nextInt(40)); bd.setPixelColour(x, y, juce::Colour(v, v + 4, v).withAlpha(activeSkin == 2 ? 0.10f : 0.05f)); } }
-        for (int ty = 0; ty < h; ty += 256) for (int tx = 0; tx < w; tx += 256) g.drawImageAt(grainCache, tx, ty);
-        g.setColour(juce::Colour(0xff1f8a3a).withAlpha(activeSkin == 2 ? 0.05f : 0.025f)); g.fillRect(juce::Rectangle<int>(0, 0, w, h));
-        juce::ColourGradient vig(juce::Colours::transparentBlack, (float)w * 0.5f, (float)h * 0.5f, juce::Colours::black.withAlpha(0.6f), (float)w * 0.5f, (float)h, true); g.setGradientFill(vig); g.fillRect(juce::Rectangle<int>(0, 0, w, h));
-    }
-
-    void timerCallback() override
-    {
-        const float env = processor.getAirflowEngine().getCurrentPressureEnvelope(); const int curFan = static_cast<int>(processor.apvts.getRawParameterValue("fanMode")->load()); const float dir = (curFan == 4) ? -1.0f : 1.0f; rotorAngle += (0.14f + env * 0.24f) * dir; hudSweep += 2.2f;
-        const float l = processor.getPeakL(), rr = processor.getPeakR(); peakHoldL = std::max(l, peakHoldL * 0.94f); peakHoldR = std::max(rr, peakHoldR * 0.94f);
-        if (testLoopActive) { ++testTickCounter; const float bpm = processor.apvts.getRawParameterValue("seqBpm")->load(); const int ticksPerNote = std::max(5, static_cast<int>(std::round((60.0f / bpm) * 30.0f))); if (testTickCounter >= ticksPerNote) { testTickCounter = 0; static const int melody[8] = { 62, 65, 69, 67, 64, 60, 62, 74 }; if (testLeadMidi >= 0) processor.getKeyboardState().noteOff(1, testLeadMidi, 0.0f); testLeadMidi = melody[testNoteStep % 8]; ++testNoteStep; processor.getKeyboardState().noteOn(1, testLeadMidi, 0.85f); } }
-        repaint();
-    }
-
-    TurbineCoreAudioProcessor& processor;
-    TurbineLookAndFeel lookAndFeel;
-    juce::Image chassisCache, grainCache;
-    int cachedSkinId = -1;
-    int activeSkin = 2, activeCategoryFilter = 0, lcdScrollOffset = 0;
-    float rotorAngle = 0.0f, hudSweep = 0.0f, playheadX = 0.0f, peakHoldL = 0.0f, peakHoldR = 0.0f;
-    int activeMouseMidiNote = -1, testLeadMidi = -1, testNoteStep = 0, testTickCounter = 0;
-    bool testLoopActive = false, testDroneActive = false;
-
-    juce::Rectangle<float> modPresets, modSkin, modMorph, modVoices, modTurbine, modMonitor, modCapsules, modAirflow, modFilter, modFx, modSpace, modSeq, modKeys;
-    juce::Rectangle<float> turbineRect, scopeRect, vuRect, blueCapsuleRect, redCapsuleRect;
-    std::array<juce::Rectangle<float>, 3> skinCardRects {};
-    std::array<juce::Rectangle<float>, 5> lcdCatRects {};
-    std::array<juce::Rectangle<float>, 5> lcdRowRects {};
-    std::array<juce::Rectangle<float>, 14> instrumentRects {};
-    std::array<juce::Rectangle<float>, 6> fanModeRects {};
-    std::array<juce::Rectangle<float>, 16> stepRects {};
-
-    juce::TextButton presetPrevBtn, presetNextBtn, persBeautifulBtn, persFuturisticBtn, persAggressiveBtn, testLoopBtn, seqToggleBtn;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> seqToggleAttachment;
-    juce::Slider bpmSlider;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> bpmAttachment;
-    KnobUnit pressureKnob, turbulenceKnob, breathKnob, driftKnob, cutoffKnob, resKnob, rpmKnob, masterKnob, driveKnob, crystalKnob, subKnob, cycloneKnob, delayKnob, reverbKnob, voxKnob;
-
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(TurbineCoreEditor)
-};
