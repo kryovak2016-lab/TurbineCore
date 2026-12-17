@@ -92,7 +92,7 @@ void TurbineCoreAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
     keyboardState.processNextMidiBuffer(midiMessages, 0, buffer.getNumSamples(), true);
 
     // Process Airflow Engine
-    airflowEngine.process(buffer);
+    // airflowEngine.process(buffer);
 
     // Apply Filter
     juce::dsp::AudioBlock<float> block(buffer);
