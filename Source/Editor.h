@@ -24,12 +24,12 @@ struct ThermalLnF : public juce::LookAndFeel_V4 {
     }
     void drawRotarySlider(juce::Graphics& g, int x, int y, int w, int h, float pos,
                           const float sa, const float ea, juce::Slider&) override {
-        auto b = juce::Rectangle<int>(x, y, w, h).toFloat().reduced(7);
+        auto b = juce::Rectangle<int>(x, y, w, h).toFloat().reduced(7.f);
         auto c = b.getCentre(); float r = b.getWidth() * 0.5f;
         float toA = sa + pos * (ea - sa);
-        juce::Path bg; bg.addArc(c.x - r, c.y - r, r * 2, r * 2, sa, ea);
+        juce::Path bg; bg.addArc(c.x - r, c.y - r, r * 2.f, r * 2.f, sa, ea);
         g.setColour(thermal::cold); g.strokePath(bg, juce::PathStrokeType(4.f));
-        juce::Path arc; arc.addArc(c.x - r, c.y - r, r * 2, r * 2, sa, toA);
+        juce::Path arc; arc.addArc(c.x - r, c.y - r, r * 2.f, r * 2.f, sa, toA);
         g.setColour(thermal::heat); g.strokePath(arc, juce::PathStrokeType(4.f));
         g.setColour(thermal::hull2); g.fillEllipse(b.reduced(r * 0.42f));
         g.setColour(thermal::cold); g.drawEllipse(b.reduced(r * 0.42f), 1.5f);
@@ -39,12 +39,12 @@ struct ThermalLnF : public juce::LookAndFeel_V4 {
     }
     void drawLinearSlider(juce::Graphics& g, int x, int y, int w, int h, float pos,
                           float, float, juce::Slider::SliderStyle, juce::Slider&) override {
-        auto tr = juce::Rectangle<float>(x, y + h * 0.5f - 2, w, 4);
-        g.setColour(thermal::cold); g.fillRoundedRectangle(tr, 2);
+        auto tr = juce::Rectangle<float>((float)x, (float)y + (float)h * 0.5f - 2.f, (float)w, 4.f);
+        g.setColour(thermal::cold); g.fillRoundedRectangle(tr, 2.f);
         g.setColour(thermal::heat);
-        g.fillRoundedRectangle(juce::Rectangle<float>(x, tr.getY(), w * pos, 4), 2);
+        g.fillRoundedRectangle(juce::Rectangle<float>((float)x, tr.getY(), (float)w * pos, 4.f), 2.f);
         g.setColour(thermal::hot);
-        g.fillRoundedRectangle(juce::Rectangle<float>(x + w * pos - 4, y, 8, h), 3);
+        g.fillRoundedRectangle(juce::Rectangle<float>((float)x + (float)w * pos - 4.f, (float)y, 8.f, (float)h), 3.f);
     }
 };
 
@@ -52,7 +52,7 @@ class TurbineEditor : public juce::AudioProcessorEditor, public juce::Timer {
 public:
     TurbineEditor(TurbineProcessor& p) : AudioProcessorEditor(&p), proc(p), fft(10) {
         setSize(980, 640); setResizable(false, false); setLookAndFeel(&lnf);
-        for (int i = 0; i < 1024; ++i) win[i] = 0.5f * (1.f - std::cos(juce::MathConstants<float>::twoPi * i / 1023.f));
+        for (int i = 0; i < 1024; ++i) win[i] = 0.5f * (1.f - std::cos(juce::MathConstants<float>::twoPi * (float)i / 1023.f));
         paintAssets();
         const char* kId[8] = { P::fanSpeed, P::airPressure, P::breath, P::master, P::fanDepth, P::fanTurb, P::plCut, P::plRes };
         const char* kLb[8] = { "FAN", "AIRFLOW", "BREATH", "MASTER", "DEPTH", "TURB", "CUTOFF", "RES" };
@@ -96,23 +96,23 @@ public:
         { juce::Graphics g(bg);
           g.fillAll(thermal::hull);
           juce::Random rnd(1337);
-          juce::Path canopy; canopy.startNewSubPath(0, 0); canopy.lineTo(980, 0);
-          canopy.lineTo(980, 96); canopy.lineTo(760, 150); canopy.lineTo(220, 150); canopy.lineTo(0, 96); canopy.closeSubPath();
+          juce::Path canopy; canopy.startNewSubPath(0.f, 0.f); canopy.lineTo(980.f, 0.f);
+          canopy.lineTo(980.f, 96.f); canopy.lineTo(760.f, 150.f); canopy.lineTo(220.f, 150.f); canopy.lineTo(0.f, 96.f); canopy.closeSubPath();
           g.setColour(thermal::hull2); g.fillPath(canopy);
           g.saveState(); g.reduceClipRegion(canopy);
           for (int i = 0; i < 220; ++i) { g.setColour(thermal::bone.withAlpha(rnd.nextFloat() * 0.8f + 0.1f));
-              g.fillRect(rnd.nextFloat() * 980, rnd.nextFloat() * 150, 1.4f, 1.4f); }
-          juce::ColourGradient planet(thermal::hud.withAlpha(0.55f), 700, 40, thermal::cold.withAlpha(0.1f), 700, 150, true);
+              g.fillRect(rnd.nextFloat() * 980.f, rnd.nextFloat() * 150.f, 1.4f, 1.4f); }
+          juce::ColourGradient planet(thermal::hud.withAlpha(0.55f), 700.f, 40.f, thermal::cold.withAlpha(0.1f), 700.f, 150.f, true);
           g.setGradientFill(planet); g.fillEllipse(560.f, -60.f, 300.f, 300.f);
-          juce::ColourGradient hor(thermal::heat.withAlpha(0.35f), 490, 150, thermal::hull.withAlpha(0.f), 490, 60, false);
+          juce::ColourGradient hor(thermal::heat.withAlpha(0.35f), 490.f, 150.f, thermal::hull.withAlpha(0.f), 490.f, 60.f, false);
           g.setGradientFill(hor); g.fillRect(0, 60, 980, 90);
           g.restoreState();
           g.setColour(thermal::panel);
-          for (float sx : { 120.f, 490.f, 860.f }) { juce::Path st; st.startNewSubPath(sx, 0); st.lineTo(sx + (sx < 490 ? 60 : -60), 150);
+          for (float sx : { 120.f, 490.f, 860.f }) { juce::Path st; st.startNewSubPath(sx, 0.f); st.lineTo(sx + (sx < 490.f ? 60.f : -60.f), 150.f);
               g.strokePath(st, juce::PathStrokeType(14.f)); }
           g.setColour(thermal::hud.withAlpha(0.5f));
-          for (float cx : { 300.f, 490.f, 680.f }) { g.drawEllipse(cx - 34, 66, 68, 68, 1.f); g.drawEllipse(cx - 20, 80, 40, 40, 1.f);
-              g.drawLine(cx - 44, 100, cx + 44, 100, 1.f); g.drawLine(cx, 56, cx, 144, 1.f); }
+          for (float cx : { 300.f, 490.f, 680.f }) { g.drawEllipse(cx - 34.f, 66.f, 68.f, 68.f, 1.f); g.drawEllipse(cx - 20.f, 80.f, 40.f, 40.f, 1.f);
+              g.drawLine(cx - 44.f, 100.f, cx + 44.f, 100.f, 1.f); g.drawLine(cx, 56.f, cx, 144.f, 1.f); }
           g.setColour(thermal::panel); g.fillRect(0, 150, 980, 490);
           g.setColour(thermal::hull2);
           for (int x = 0; x < 980; x += 40) g.fillRect(x, 150, 3, 490);
@@ -128,16 +128,16 @@ public:
           for (int y = 0; y < 640; y += 3) g.fillRect(0, y, 980, 1);
         }
         housing = juce::Image(juce::Image::ARGB, 300, 300, true);
-        { juce::Graphics g(housing); auto c = juce::Point<float>(150, 150);
-          juce::ColourGradient ring(thermal::cold, 150, 20, thermal::hull2, 150, 280, true);
+        { juce::Graphics g(housing); auto c = juce::Point<float>(150.f, 150.f);
+          juce::ColourGradient ring(thermal::cold, 150.f, 20.f, thermal::hull2, 150.f, 280.f, true);
           g.setGradientFill(ring); g.fillEllipse(10.f, 10.f, 280.f, 280.f);
           g.setColour(thermal::hull); g.fillEllipse(34.f, 34.f, 232.f, 232.f);
           g.setColour(thermal::heat);
-          for (int i = 0; i < 24; ++i) { float a = juce::MathConstants<float>::twoPi * i / 24;
-              g.drawLine(c.x + std::cos(a) * 128, c.y + std::sin(a) * 128, c.x + std::cos(a) * 140, c.y + std::sin(a) * 140, 3.f); }
+          for (int i = 0; i < 24; ++i) { float a = juce::MathConstants<float>::twoPi * (float)i / 24.f;
+              g.drawLine(c.x + std::cos(a) * 128.f, c.y + std::sin(a) * 128.f, c.x + std::cos(a) * 140.f, c.y + std::sin(a) * 140.f, 3.f); }
           g.setColour(thermal::panel);
-          for (auto q : { juce::Point<float>(24,24), juce::Point<float>(276,24), juce::Point<float>(24,276), juce::Point<float>(276,276) })
-              g.fillEllipse(q.x - 7, q.y - 7, 14, 14);
+          for (auto q : { juce::Point<float>(24.f,24.f), juce::Point<float>(276.f,24.f), juce::Point<float>(24.f,276.f), juce::Point<float>(276.f,276.f) })
+              g.fillEllipse(q.x - 7.f, q.y - 7.f, 14.f, 14.f);
         }
     }
 
@@ -150,12 +150,12 @@ public:
         fft.performFrequencyOnlyForwardTransform(fftData.data());
         float binHz = (float)(sr / 1024.0);
         for (int b = 0; b < 48; ++b) {
-            float f0 = 40.f * std::pow(16000.f / 40.f, b / 48.f);
-            float f1 = 40.f * std::pow(16000.f / 40.f, (b + 1) / 48.f);
+            float f0 = 40.f * std::pow(16000.f / 40.f, (float)b / 48.f);
+            float f1 = 40.f * std::pow(16000.f / 40.f, (float)(b + 1) / 48.f);
             int k0 = juce::jlimit(1, 511, (int)(f0 / binHz));
             int k1 = juce::jlimit(k0 + 1, 512, (int)(f1 / binHz));
-            float sum = 0; for (int k = k0; k < k1; ++k) sum += fftData[k];
-            float mag = sum / (k1 - k0) / 512.f;
+            float sum = 0.f; for (int k = k0; k < k1; ++k) sum += fftData[k];
+            float mag = sum / (float)(k1 - k0) / 512.f;
             float db = 20.f * std::log10(mag + 1e-6f);
             float target = juce::jlimit(0.f, 1.f, (db + 60.f) / 60.f);
             bars[b] += (target - bars[b]) * (target > bars[b] ? 0.5f : 0.12f);
@@ -163,7 +163,7 @@ public:
     }
 
     void timerCallback() override {
-        phase += 0.02f + knobs[0]->getValue() * 0.09f;
+        phase += 0.02f + (float)knobs[0]->getValue() * 0.09f;
         lvl = juce::jmax(proc.meterL.load(std::memory_order_relaxed), proc.meterR.load(std::memory_order_relaxed));
         updateSpectrum();
         sync.setToggleState(proc.apvts.getRawParameterValue(P::fanSync)->load() > 0.5f, juce::dontSendNotification);
@@ -185,10 +185,10 @@ public:
         g.setColour(thermal::hud); g.drawText("TURBINE CORE", 24, 168, 120, 12, juce::Justification::left);
         g.drawText("MUTATION // AIRFLOW", 352, 168, 200, 12, juce::Justification::left);
         g.drawImageAt(housing, 20, 170);
-        auto c = juce::Point<float>(170, 320); float R = 104.f;
+        auto c = juce::Point<float>(170.f, 320.f); float R = 104.f;
         g.setColour(thermal::heat.withAlpha(0.18f)); g.fillEllipse(c.x - R * 1.1f, c.y - R * 1.1f, R * 2.2f, R * 2.2f);
         for (int i = 0; i < 7; ++i) {
-            float a = phase * 2.f + juce::MathConstants<float>::twoPi * i / 7;
+            float a = phase * 2.f + juce::MathConstants<float>::twoPi * (float)i / 7.f;
             juce::Path bl; bl.startNewSubPath(c.x, c.y);
             bl.cubicTo(c.x + std::cos(a + 0.5f) * R * 0.7f, c.y + std::sin(a + 0.5f) * R * 0.7f,
                        c.x + std::cos(a + 0.9f) * R, c.y + std::sin(a + 0.9f) * R,
@@ -198,15 +198,15 @@ public:
             g.setGradientFill(hg); g.fillPath(bl);
             g.setColour(thermal::warn.withAlpha(0.5f)); g.strokePath(bl, juce::PathStrokeType(1.f));
         }
-        g.setColour(thermal::hot); g.fillEllipse(c.x - 13, c.y - 13, 26, 26);
-        g.setColour(thermal::hull); g.fillEllipse(c.x - 5, c.y - 5, 10, 10);
-        auto mr = juce::Rectangle<float>(326, 170, 12, 300);
-        g.setColour(thermal::hull2); g.fillRoundedRectangle(mr, 3);
-        float seg = mr.getHeight() / 26;
-        for (int i = 0; i < 26; ++i) { bool on = (i / 26.f) < juce::jlimit(0.f, 1.f, lvl * 1.3f);
+        g.setColour(thermal::hot); g.fillEllipse(c.x - 13.f, c.y - 13.f, 26.f, 26.f);
+        g.setColour(thermal::hull); g.fillEllipse(c.x - 5.f, c.y - 5.f, 10.f, 10.f);
+        auto mr = juce::Rectangle<float>(326.f, 170.f, 12.f, 300.f);
+        g.setColour(thermal::hull2); g.fillRoundedRectangle(mr, 3.f);
+        float seg = mr.getHeight() / 26.f;
+        for (int i = 0; i < 26; ++i) { bool on = ((float)i / 26.f) < juce::jlimit(0.f, 1.f, lvl * 1.3f);
             juce::Colour cc = i > 20 ? thermal::warn : (i > 13 ? thermal::hot : thermal::bio);
             g.setColour(on ? cc : thermal::cold.withAlpha(0.35f));
-            g.fillRect(mr.getX() + 2, mr.getBottom() - (i + 1) * seg + 1, mr.getWidth() - 4, seg - 2); }
+            g.fillRect(mr.getX() + 2.f, mr.getBottom() - (float)(i + 1) * seg + 1.f, mr.getWidth() - 4.f, seg - 2.f); }
         g.setFont(juce::Font(juce::FontOptions("Consolas", 9.f, juce::Font::bold)));
         for (int i = 0; i < 8; ++i) { g.setColour(thermal::hud);
             g.drawText(kLabel[i], knobs[i]->getBounds().translated(0, 62), juce::Justification::centred); }
@@ -217,29 +217,29 @@ public:
         const float base = 534.f, maxH = 38.f, bw = 940.f / 48.f;
         g.setColour(thermal::specLo.withAlpha(0.5f)); g.fillRect(20.f, base, 940.f, 1.f);
         for (int b = 0; b < 48; ++b) {
-            float x = 20.f + b * bw; float h = bars[b] * maxH;
-            for (float y = 0; y < h; y += 4.f) {
+            float x = 20.f + (float)b * bw; float h = bars[b] * maxH;
+            for (float y = 0.f; y < h; y += 4.f) {
                 float t = y / maxH;
                 g.setColour(thermal::specLo.interpolatedWith(thermal::specHi, t));
-                g.fillRect(x, base - y - 3, bw - 3, 3);
+                g.fillRect(x, base - y - 3.f, bw - 3.f, 3.f);
             }
-            for (float y = 0; y < juce::jmin(h, 12.f); y += 4.f) {
+            for (float y = 0.f; y < juce::jmin(h, 12.f); y += 4.f) {
                 float t = y / maxH;
                 g.setColour(thermal::specLo.interpolatedWith(thermal::specHi, t).withAlpha(0.22f * (1.f - y / 12.f)));
-                g.fillRect(x, base + 2 + y, bw - 3, 3);
+                g.fillRect(x, base + 2.f + y, bw - 3.f, 3.f);
             }
         }
-        auto pr = juce::Rectangle<float>(712, 172, 246, 296);
-        g.setColour(thermal::hull); g.fillRoundedRectangle(pr, 6);
-        g.setColour(thermal::heat); g.drawRoundedRectangle(pr, 6, 1.f);
+        auto pr = juce::Rectangle<float>(712.f, 172.f, 246.f, 296.f);
+        g.setColour(thermal::hull); g.fillRoundedRectangle(pr, 6.f);
+        g.setColour(thermal::heat); g.drawRoundedRectangle(pr, 6.f, 1.f);
         g.setColour(thermal::hot); g.setFont(juce::Font(juce::FontOptions("Consolas", 12.f, juce::Font::bold)));
-        g.drawText("FLUTE PRESETS", pr.reduced(10, 8).removeFromTop(18), juce::Justification::left);
+        g.drawText("FLUTE PRESETS", pr.reduced(10.f, 8.f).removeFromTop(18.f), juce::Justification::left);
         g.setFont(juce::Font(juce::FontOptions("Consolas", 12.f, juce::Font::plain)));
         for (int i = 0; i < 7; ++i) {
-            auto row = juce::Rectangle<float>(716, 200 + i * 37.f, 238, 32);
-            if (i == presetIndex) { g.setColour(thermal::heat.withAlpha(0.85f)); g.fillRoundedRectangle(row, 3); }
+            auto row = juce::Rectangle<float>(716.f, 200.f + (float)i * 37.f, 238.f, 32.f);
+            if (i == presetIndex) { g.setColour(thermal::heat.withAlpha(0.85f)); g.fillRoundedRectangle(row, 3.f); }
             g.setColour(i == presetIndex ? thermal::hull : thermal::bio.withAlpha(0.85f));
-            g.drawText(presetNames[i], row.reduced(10, 0), juce::Justification::left);
+            g.drawText(presetNames[i], row.reduced(10.f, 0.f), juce::Justification::left);
         }
         drawKeys(g);
         g.setColour(thermal::hud.withAlpha(0.7f)); g.setFont(juce::Font(juce::FontOptions("Consolas", 9.f, juce::Font::plain)));
@@ -247,33 +247,33 @@ public:
     }
 
     void drawKeys(juce::Graphics& g) {
-        auto area = juce::Rectangle<float>(20, 556, 940, 68);
+        auto area = juce::Rectangle<float>(20.f, 556.f, 940.f, 68.f);
         float ww = area.getWidth() / 14.f;
         for (int i = 0; i < 14; ++i) {
-            auto r = juce::Rectangle<float>(area.getX() + i * ww, area.getY(), ww - 2, area.getHeight());
+            auto r = juce::Rectangle<float>(area.getX() + (float)i * ww, area.getY(), ww - 2.f, area.getHeight());
             bool on = (activeNote == 60 + whiteSemi[i]);
             g.setColour(on ? thermal::hot : thermal::bone);
-            g.fillRoundedRectangle(r, 3);
-            g.setColour(thermal::cold); g.drawRoundedRectangle(r, 3, 1.f);
+            g.fillRoundedRectangle(r, 3.f);
+            g.setColour(thermal::cold); g.drawRoundedRectangle(r, 3.f, 1.f);
         }
         for (int i = 0; i < 14; ++i) {
             if (blackAfter[i % 7] < 0) continue;
             int note = 60 + whiteSemi[i] + 1;
-            auto r = juce::Rectangle<float>(area.getX() + (i + 1) * ww - ww * 0.32f, area.getY(), ww * 0.64f, area.getHeight() * 0.62f);
+            auto r = juce::Rectangle<float>(area.getX() + (float)(i + 1) * ww - ww * 0.32f, area.getY(), ww * 0.64f, area.getHeight() * 0.62f);
             g.setColour(activeNote == note ? thermal::heat : thermal::hull2);
-            g.fillRoundedRectangle(r, 3);
-            g.setColour(thermal::cold); g.drawRoundedRectangle(r, 3, 1.f);
+            g.fillRoundedRectangle(r, 3.f);
+            g.setColour(thermal::cold); g.drawRoundedRectangle(r, 3.f, 1.f);
         }
     }
     int keyAt(juce::Point<float> pt) {
-        auto area = juce::Rectangle<float>(20, 556, 940, 68);
+        auto area = juce::Rectangle<float>(20.f, 556.f, 940.f, 68.f);
         if (!area.contains(pt)) return -1;
         float ww = area.getWidth() / 14.f;
         int i = juce::jlimit(0, 13, (int)((pt.x - area.getX()) / ww));
         if (pt.y < area.getY() + area.getHeight() * 0.62f) {
-            if (blackAfter[i % 7] >= 0) { float bx = area.getX() + (i + 1) * ww - ww * 0.32f;
+            if (blackAfter[i % 7] >= 0) { float bx = area.getX() + (float)(i + 1) * ww - ww * 0.32f;
                 if (pt.x > bx - ww * 0.3f && pt.x < bx + ww * 0.64f) return 60 + whiteSemi[i] + 1; }
-            if (blackAfter[(i + 6) % 7] >= 0) { float bx = area.getX() + i * ww - ww * 0.32f;
+            if (blackAfter[(i + 6) % 7] >= 0) { float bx = area.getX() + (float)i * ww - ww * 0.32f;
                 if (pt.x < bx + ww * 0.34f) return 60 + whiteSemi[(i + 6) % 7] + 1; }
         }
         return 60 + whiteSemi[i];
@@ -286,7 +286,7 @@ public:
         int n = keyAt(e.position);
         if (n >= 0) { noteOn(n); return; }
         for (int i = 0; i < 7; ++i)
-            if (juce::Rectangle<float>(716, 200 + i * 37.f, 238, 32).contains(e.position)) { applyPreset(i); return; }
+            if (juce::Rectangle<float>(716.f, 200.f + (float)i * 37.f, 238.f, 32.f).contains(e.position)) { applyPreset(i); return; }
     }
     void mouseDrag(const juce::MouseEvent& e) override {
         int n = keyAt(e.position);
@@ -301,13 +301,13 @@ public:
                 p->setValueNotifyingHost(p->convertTo0to1(v));
         };
         switch (i) {
-            case 0: set(P::L(0,"src"),1); set(P::fanMode,3); set(P::fanSpeed,2); set(P::fanDepth,0.6f); set(P::breath,0.6f); set(P::master,0); set(P::plCut,9000); set(P::plRes,0.7f); set(P::fanTurb,0.2f); set(P::seqRate,1); set(P::airPressure,0.8f); break;
-            case 1: set(P::L(0,"src"),1); set(P::fanMode,0); set(P::fanSpeed,0.6f); set(P::fanDepth,0.8f); set(P::breath,0.8f); set(P::plCut,6000); set(P::fanTurb,0.35f); set(P::airPressure,0.9f); break;
-            case 2: set(P::L(0,"src"),2); set(P::fanMode,6); set(P::fanSpeed,3); set(P::fanDepth,0.7f); set(P::plCut,3000); set(P::plRes,2); set(P::fanTurb,0.6f); set(P::airPressure,0.7f); break;
-            case 3: set(P::L(0,"src"),4); set(P::fanMode,1); set(P::fanSpeed,4); set(P::fanDepth,0.5f); set(P::plCut,8000); set(P::breath,0.7f); set(P::airPressure,0.8f); break;
-            case 4: set(P::L(0,"src"),3); set(P::fanMode,7); set(P::fanSpeed,2); set(P::fanDepth,0.9f); set(P::plCut,2500); set(P::plRes,3); set(P::fanTurb,0.5f); set(P::airPressure,0.6f); break;
-            case 5: set(P::L(0,"src"),2); set(P::fanMode,5); set(P::fanSpeed,8); set(P::fanDepth,0.6f); set(P::plCut,12000); set(P::airPressure,0.85f); break;
-            case 6: set(P::L(0,"src"),5); set(P::fanMode,11); set(P::fanSpeed,1); set(P::fanDepth,0.7f); set(P::breath,0.9f); set(P::plCut,5000); set(P::airPressure,0.9f); break;
+            case 0: set(P::L(0,"src"),1.f); set(P::fanMode,3.f); set(P::fanSpeed,2.f); set(P::fanDepth,0.6f); set(P::breath,0.6f); set(P::master,0.f); set(P::plCut,9000.f); set(P::plRes,0.7f); set(P::fanTurb,0.2f); set(P::seqRate,1.f); set(P::airPressure,0.8f); break;
+            case 1: set(P::L(0,"src"),1.f); set(P::fanMode,0.f); set(P::fanSpeed,0.6f); set(P::fanDepth,0.8f); set(P::breath,0.8f); set(P::plCut,6000.f); set(P::fanTurb,0.35f); set(P::airPressure,0.9f); break;
+            case 2: set(P::L(0,"src"),2.f); set(P::fanMode,6.f); set(P::fanSpeed,3.f); set(P::fanDepth,0.7f); set(P::plCut,3000.f); set(P::plRes,2.f); set(P::fanTurb,0.6f); set(P::airPressure,0.7f); break;
+            case 3: set(P::L(0,"src"),4.f); set(P::fanMode,1.f); set(P::fanSpeed,4.f); set(P::fanDepth,0.5f); set(P::plCut,8000.f); set(P::breath,0.7f); set(P::airPressure,0.8f); break;
+            case 4: set(P::L(0,"src"),3.f); set(P::fanMode,7.f); set(P::fanSpeed,2.f); set(P::fanDepth,0.9f); set(P::plCut,2500.f); set(P::plRes,3.f); set(P::fanTurb,0.5f); set(P::airPressure,0.6f); break;
+            case 5: set(P::L(0,"src"),2.f); set(P::fanMode,5.f); set(P::fanSpeed,8.f); set(P::fanDepth,0.6f); set(P::plCut,12000.f); set(P::airPressure,0.85f); break;
+            case 6: set(P::L(0,"src"),5.f); set(P::fanMode,11.f); set(P::fanSpeed,1.f); set(P::fanDepth,0.7f); set(P::breath,0.9f); set(P::plCut,5000.f); set(P::airPressure,0.9f); break;
             default: break;
         }
         repaint();
@@ -339,6 +339,6 @@ private:
     juce::String kLabel[8];
     const int whiteSemi[14] = { 0,2,4,5,7,9,11,12,14,16,17,19,21,23 };
     const int blackAfter[7] = { 0,1,-1,3,4,5,-1 };
-    float phase = 0, lvl = 0; int activeNote = -1, presetIndex = -1;
+    float phase = 0.f, lvl = 0.f; int activeNote = -1, presetIndex = -1;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(TurbineEditor)
 };
