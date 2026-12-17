@@ -206,7 +206,6 @@ public:
             rebuildChassisCache();
         g.drawImageAt(chassisCache, 0, 0);
 
-        // ===== MODULES (Arturia-style titled cards) =====
         drawModule(g, modPresets, "PRESETS", accent);
         drawModule(g, modSkin, "SKIN", accent);
         drawModule(g, modMorph, "PERSONALITY", accent);
@@ -221,7 +220,6 @@ public:
         drawModule(g, modSeq, "STEP SEQUENCER", accent);
         drawModule(g, modKeys, "KEYBOARD", accent);
 
-        // Brand
         g.setColour(accent.withAlpha(0.30f));
         g.setFont(juce::FontOptions(22.0f, juce::Font::bold));
         g.drawText("TURBINE", 18, 18, 240, 26, juce::Justification::centredLeft);
@@ -246,32 +244,29 @@ public:
 
     void resized() override
     {
-        const int M = 16, G = 8;
-        // Row A
         modPresets  = { 274, 16, 430, 118 };
         modSkin     = { 712, 16, 180, 118 };
         modMorph    = { 900, 16, 224, 118 };
-        // Row B
-        modVoices   = { M, 146, 250, 300 };
+        modVoices   = { 16, 146, 250, 300 };
         modTurbine  = { 274, 146, 300, 300 };
         modMonitor  = { 582, 146, 300, 300 };
         modCapsules = { 890, 146, 234, 300 };
-        // Row C
-        modAirflow  = { M, 458, 270, 150 };
+        modAirflow  = { 16, 458, 270, 150 };
         modFilter   = { 294, 458, 200, 150 };
         modFx       = { 502, 458, 270, 150 };
         modSpace    = { 780, 458, 344, 150 };
-        // Row D
-        modSeq      = { M, 616, 700, 108 };
+        modSeq      = { 16, 616, 700, 108 };
         modKeys     = { 724, 616, 400, 108 };
-        juce::ignoreUnused(G);
 
         presetPrevBtn.setBounds(664, 22, 22, 22);
         presetNextBtn.setBounds(690, 22, 22, 22);
 
         for (int i = 0; i < 3; ++i)
-            skinCardRects[static_cast<size_t>(i)] = modSkin.withTrimmedTop(26).withTrimmedBottom(20)
-                .withWidth((modSkin.getWidth() - 24.0f) / 3.0f).withX(modSkin.getX() + 12.0f + static_cast<float>(i) * ((modSkin.getWidth() - 24.0f) / 3.0f));
+            skinCardRects[static_cast<size_t>(i)] = juce::Rectangle<float>(
+                modSkin.getX() + 12.0f + static_cast<float>(i) * ((modSkin.getWidth() - 24.0f) / 3.0f),
+                modSkin.getY() + 26.0f,
+                (modSkin.getWidth() - 24.0f) / 3.0f,
+                modSkin.getHeight() - 46.0f);
 
         persBeautifulBtn.setBounds(modMorph.getX() + 12, modMorph.getY() + 30, (modMorph.getWidth() - 24) / 3, 22);
         persFuturisticBtn.setBounds(modMorph.getX() + 12 + (modMorph.getWidth() - 24) / 3 + 2, modMorph.getY() + 30, (modMorph.getWidth() - 24) / 3, 22);
@@ -405,7 +400,6 @@ private:
         const juce::Colour botBg = (activeSkin == 2) ? juce::Colour(0xff050201) : (activeSkin == 1) ? juce::Colour(0xff030704) : juce::Colour(0xff040811);
         g.setGradientFill(juce::ColourGradient(topBg, r.getX(), r.getY(), botBg, r.getX(), r.getBottom(), false));
         g.fillRoundedRectangle(r, 8.0f);
-        // header strip
         juce::Rectangle<float> head = r.removeFromTop(26.0f);
         g.setGradientFill(juce::ColourGradient(accent.withAlpha(0.18f), head.getX(), head.getY(), juce::Colours::transparentBlack, head.getX(), head.getBottom(), false));
         g.fillRoundedRectangle(head, 8.0f);
@@ -593,7 +587,6 @@ private:
             g.setColour(sel ? accent : juce::Colour(0xff27352c)); g.drawRoundedRectangle(r, 4.0f, sel ? 1.4f : 1.0f);
             g.setColour(sel ? juce::Colours::white : juce::Colour(0xffcbd5e1)); g.setFont(juce::FontOptions(10.0f, sel ? juce::Font::bold : juce::Font::plain)); g.drawText(instNames[i], r.toNearestInt(), juce::Justification::centred);
         }
-        // fan modes share the voices module bottom area? No - separate. Draw them inside modVoices lower half is too tight; keep fan modes inside modVoices is wrong. We'll draw fan modes inside modVoices? Actually we removed fanMode module. Put fan modes inside modVoices bottom? Height 300 fits 14 voices (7 rows*~32=224)+header26 = 250, leaves ~50. Not enough for 6 buttons. So fan modes go into modTurbine bottom strip.
     }
 
     void paintTurbine(juce::Graphics& g, juce::Colour accent, juce::Colour secondary)
@@ -622,7 +615,6 @@ private:
         g.setColour(juce::Colour(0xffcbd5e1).withAlpha(0.6f)); for (int b = 0; b < 6; ++b) { const float ba = rotorAngle + static_cast<float>(b) * (juce::MathConstants<float>::twoPi / 6.0f); g.fillEllipse(cx + std::cos(ba) * radius * 0.16f - 1.3f, cy + std::sin(ba) * radius * 0.16f - 1.3f, 2.6f, 2.6f); }
         drawRadialGlow(g, cx, cy, radius * 0.2f + env * radius * 0.2f, juce::Colours::white.withAlpha(0.5f + env * 0.4f)); g.setColour(accent); g.fillEllipse(cx - radius * 0.08f, cy - radius * 0.08f, radius * 0.16f, radius * 0.16f);
         if (activeSkin == 2) { const juce::Colour ret = juce::Colour(0xff4ade80); g.setColour(ret.withAlpha(0.85f)); g.drawLine(cx - oc - 14.f, cy, cx - oc - 2.f, cy, 1.4f); g.drawLine(cx + oc + 2.f, cy, cx + oc + 14.f, cy, 1.4f); g.drawLine(cx, cy - oc - 14.f, cx, cy - oc - 2.f, 1.4f); g.drawLine(cx, cy + oc + 2.f, cx, cy + oc + 14.f, 1.4f); g.setFont(juce::FontOptions(8.0f, juce::Font::bold)); g.setColour(ret.withAlpha(0.8f)); g.drawText("LOCK", cx + oc + 4.f, cy - oc - 14.f, 40, 12, juce::Justification::left); }
-        // engine label + fan modes strip at bottom of turbine module
         g.setColour(juce::Colour(0xff94a3b8)); g.setFont(juce::FontOptions(10.0f, juce::Font::bold)); g.drawText("ENGINE: " + juce::String(instNames[juce::jlimit(0, 13, curInst)]).toUpperCase(), modTurbine.getX() + 12, modTurbine.getY() + 28, modTurbine.getWidth() - 24, 14, juce::Justification::centredLeft);
         static const char* fanNames[6] = { "CONT", "INT", "TURBO", "PULSE", "REV", "STALL" };
         const int curFan2 = static_cast<int>(processor.apvts.getRawParameterValue("fanMode")->load());
@@ -641,7 +633,6 @@ private:
         juce::Path wave; for (int i = 0; i < 64; ++i) { const float px = scopeRect.getX() + 8.0f + (static_cast<float>(i) / 63.0f) * (scopeRect.getWidth() - 16.0f); const float py = scopeRect.getY() + scopeRect.getHeight() * 0.45f - juce::jlimit(-0.95f, 0.95f, scope[static_cast<size_t>(i)]) * (scopeRect.getHeight() * 0.36f); if (i == 0) wave.startNewSubPath(px, py); else wave.lineTo(px, py); }
         g.setColour(accent.withAlpha(0.18f)); g.strokePath(wave, juce::PathStrokeType(6.0f)); g.setColour(accent.withAlpha(0.40f)); g.strokePath(wave, juce::PathStrokeType(3.0f)); g.setColour(accent); g.strokePath(wave, juce::PathStrokeType(1.6f));
         g.setColour(accent.withAlpha(0.32f)); g.drawRoundedRectangle(scopeRect, 6.0f, 1.1f);
-        // VU
         const float vuL = processor.getPeakL(), vuR = processor.getPeakR();
         g.setColour(juce::Colour(0xff020905)); g.fillRoundedRectangle(vuRect, 4.0f); g.setColour(accent.withAlpha(0.30f)); g.drawRoundedRectangle(vuRect, 4.0f, 1.1f);
         const float segH = (vuRect.getHeight() - 16.0f) / 14.0f; const float colW = (vuRect.getWidth() - 10.0f) / 2.0f - 2.0f;
@@ -682,24 +673,32 @@ private:
         if (seqOn) { const float target = stepRects[static_cast<size_t>(curStep)].getCentreX(); playheadX = (playheadX <= 0.0f) ? target : (playheadX + (target - playheadX) * 0.35f); g.setColour(juce::Colours::white.withAlpha(0.85f)); g.fillRoundedRectangle(playheadX - 1.5f, stepRects[0].getY() - 4.0f, 3.0f, stepRects[0].getHeight() + 8.0f, 1.5f); drawRadialGlow(g, playheadX, stepRects[0].getCentreY(), 26.0f, juce::Colours::white.withAlpha(0.18f)); }
     }
 
-    void paintKeybed(juce::Graphics& g, juce::Colour accent) {     const auto kb = modKeys.withTrimmedTop(26).reduced(8.0f);          // Subtle felt strip above keys     g.setColour(accent.withAlpha(0.3f));     g.fillRect(juce::Rectangle<float>(kb.getX(), kb.getY() - 2.0f, kb.getWidth(), 2.0f));          const float whiteW = kb.getWidth() / 14.0f;          // All keys are now black with subtle gradient     for (int i = 0; i < 14; ++i)     {         // CORRECTED: Proper chromatic MIDI note mapping         const int midi = 48 + (i / 7) * 12 + (i % 7 == 0 ? 0 : i % 7 == 1 ? 2 : i % 7 == 2 ? 4 : i % 7 == 3 ? 5 : i % 7 == 4 ? 7 : i % 7 == 5 ? 9 : 11);         const bool pressed = processor.getKeyboardState().isNoteOn(1, midi);         const juce::Rectangle<float> wr(kb.getX() + static_cast<float>(i) * whiteW, kb.getY(), whiteW - 2.0f, kb.getHeight());                  // Glow when pressed         if (pressed) drawRadialGlow(g, wr.getCentreX(), wr.getBottom(), wr.getWidth() * 0.8f, accent.withAlpha(0.4f));                  // All-black gradient (top slightly lighter, bottom darker)         const juce::Colour keyTop = pressed ? accent.interpolatedWith(juce::Colour(0xff2a2a2a), 0.3f) : juce::Colour(0xff1a1a1a);         const juce::Colour keyBot = pressed ? accent.interpolatedWith(juce::Colour(0xff0a0a0a), 0.5f) : juce::Colour(0xff050505);         g.setGradientFill(juce::ColourGradient(keyTop, wr.getCentreX(), wr.getY(), keyBot, wr.getCentreX(), wr.getBottom(), false));         g.fillRoundedRectangle(wr, 4.0f);                  // Subtle edge highlight         g.setColour(juce::Colours::white.withAlpha(pressed ? 0.15f : 0.08f));         g.drawLine(wr.getX() + 2.0f, wr.getY() + 1.0f, wr.getRight() - 2.0f, wr.getY() + 1.0f, 1.0f);                  // Dark border         g.setColour(juce::Colour(0xff000000));         g.drawRoundedRectangle(wr, 4.0f, 1.0f);                  // Octave labels         if (i % 7 == 0)         {             g.setColour(juce::Colour(0xff666666));             g.setFont(juce::FontOptions(8.5f, juce::Font::bold));             g.drawText("C" + juce::String(3 + i / 7), wr.toNearestInt().withTrimmedTop(38), juce::Justification::centred);         }     } }
+    void paintKeybed(juce::Graphics& g, juce::Colour accent)
     {
         const auto kb = modKeys.withTrimmedTop(26).reduced(8.0f);
-        g.setColour(accent.withAlpha(0.5f)); g.fillRect(juce::Rectangle<float>(kb.getX(), kb.getY() - 2.0f, kb.getWidth(), 2.0f));
-        static const int whiteSemis[7] = { 0, 2, 4, 5, 7, 9, 11 }, blackSemis[5] = { 1, 3, 6, 8, 10 }, blackAfterWhite[5] = { 0, 1, 3, 4, 5 };
+        g.setColour(accent.withAlpha(0.3f));
+        g.fillRect(juce::Rectangle<float>(kb.getX(), kb.getY() - 2.0f, kb.getWidth(), 2.0f));
         const float whiteW = kb.getWidth() / 14.0f;
         for (int i = 0; i < 14; ++i)
         {
-            const int midi = 48 + (i / 7) * 12 + whiteSemis[i % 7]; const bool pressed = processor.getKeyboardState().isNoteOn(1, midi); const juce::Rectangle<float> wr(kb.getX() + static_cast<float>(i) * whiteW, kb.getY(), whiteW - 2.0f, kb.getHeight());
-            if (pressed) drawRadialGlow(g, wr.getCentreX(), wr.getBottom(), wr.getWidth(), accent.withAlpha(0.30f));
-            const juce::Colour keyTop = pressed ? accent.interpolatedWith(juce::Colours::white, 0.45f) : juce::Colour(0xfff1f5f9), keyBot = pressed ? accent : juce::Colour(0xffb8c2cc);
-            g.setGradientFill(juce::ColourGradient(keyTop, wr.getCentreX(), wr.getY(), keyBot, wr.getCentreX(), wr.getBottom(), false)); g.fillRoundedRectangle(wr, 4.0f); g.setColour(juce::Colour(0xff090d0a)); g.drawRoundedRectangle(wr, 4.0f, 1.0f); g.setColour(juce::Colours::white.withAlpha(0.5f)); g.drawLine(wr.getX() + 2.0f, wr.getY() + 1.5f, wr.getRight() - 2.0f, wr.getY() + 1.5f, 1.0f);
-            if (i % 7 == 0) { g.setColour(juce::Colour(0xff475569)); g.setFont(juce::FontOptions(9.0f, juce::Font::bold)); g.drawText("C" + juce::String(3 + i / 7), wr.toNearestInt().withTrimmedTop(40), juce::Justification::centred); }
-        }
-        for (int oct = 0; oct < 2; ++oct) for (int b = 0; b < 5; ++b)
-        {
-            const int midi = 48 + oct * 12 + blackSemis[b]; const bool pressed = processor.getKeyboardState().isNoteOn(1, midi); const int whiteIdx = oct * 7 + blackAfterWhite[b]; const float bx = kb.getX() + (static_cast<float>(whiteIdx) + 0.68f) * whiteW; const juce::Rectangle<float> br(bx, kb.getY(), whiteW * 0.64f, kb.getHeight() * 0.58f);
-            g.setColour(juce::Colours::black.withAlpha(0.6f)); g.fillRoundedRectangle(br.translated(1.5f, 2.5f), 3.0f); g.setGradientFill(juce::ColourGradient(pressed ? accent.brighter(0.2f) : juce::Colour(0xff334155), br.getCentreX(), br.getY(), pressed ? accent.darker(0.3f) : juce::Colour(0xff070b08), br.getCentreX(), br.getBottom(), false)); g.fillRoundedRectangle(br, 3.0f); g.setColour(juce::Colours::white.withAlpha(0.20f)); g.fillRect(juce::Rectangle<float>(br.getX() + 3.0f, br.getY() + 2.0f, br.getWidth() - 6.0f, 2.0f)); g.setColour(juce::Colour(0xff1e293b)); g.drawRoundedRectangle(br, 3.0f, 1.0f);
+            const int midi = 48 + (i / 7) * 12 + (i % 7 == 0 ? 0 : i % 7 == 1 ? 2 : i % 7 == 2 ? 4 : i % 7 == 3 ? 5 : i % 7 == 4 ? 7 : i % 7 == 5 ? 9 : 11);
+            const bool pressed = processor.getKeyboardState().isNoteOn(1, midi);
+            const juce::Rectangle<float> wr(kb.getX() + static_cast<float>(i) * whiteW, kb.getY(), whiteW - 2.0f, kb.getHeight());
+            if (pressed) drawRadialGlow(g, wr.getCentreX(), wr.getBottom(), wr.getWidth() * 0.8f, accent.withAlpha(0.4f));
+            const juce::Colour keyTop = pressed ? accent.interpolatedWith(juce::Colour(0xff2a2a2a), 0.3f) : juce::Colour(0xff1a1a1a);
+            const juce::Colour keyBot = pressed ? accent.interpolatedWith(juce::Colour(0xff0a0a0a), 0.5f) : juce::Colour(0xff050505);
+            g.setGradientFill(juce::ColourGradient(keyTop, wr.getCentreX(), wr.getY(), keyBot, wr.getCentreX(), wr.getBottom(), false));
+            g.fillRoundedRectangle(wr, 4.0f);
+            g.setColour(juce::Colours::white.withAlpha(pressed ? 0.15f : 0.08f));
+            g.drawLine(wr.getX() + 2.0f, wr.getY() + 1.0f, wr.getRight() - 2.0f, wr.getY() + 1.0f, 1.0f);
+            g.setColour(juce::Colour(0xff000000));
+            g.drawRoundedRectangle(wr, 4.0f, 1.0f);
+            if (i % 7 == 0)
+            {
+                g.setColour(juce::Colour(0xff666666));
+                g.setFont(juce::FontOptions(8.5f, juce::Font::bold));
+                g.drawText("C" + juce::String(3 + i / 7), wr.toNearestInt().withTrimmedTop(38), juce::Justification::centred);
+            }
         }
     }
 
