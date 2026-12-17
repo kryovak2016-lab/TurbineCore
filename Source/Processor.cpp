@@ -9,7 +9,7 @@ TurbineProcessor::TurbineProcessor()
 void TurbineProcessor::prepareToPlay(double s,int block){
     sr=s;fan.prepare(s,block);delay.prepare(s);vox.prepare(s);
     layerBuf.resize(block);voxBuf.resize(block);sendD.resize(block);sendR.resize(block);
-    for(auto& l:layers){l.sr=(float)s;l.filter.reset();l.eqLo.reset();l.eqMid.reset();l.eqHi.reset();}
+    for(auto& l:layers){l.sr=(float)s;l.filter.reset();l.eqLo.reset();l.eqMid.reset();l.eqHi.reset();} 
     reverb.reset();}
 void TurbineProcessor::loadLayerInstrument(int i,const juce::File& f){
     double hostSR=sr;
@@ -20,6 +20,9 @@ void TurbineProcessor::loadVocalSample(const juce::File& f){
     juce::Thread::launch([this,f,hostSR]{auto s=loadVocal(f,formats,hostSR);if(s)vox.setSample(s);});}
 void TurbineProcessor::processBlock(juce::AudioBuffer<float>& buf,juce::MidiBuffer& midi){
     juce::ScopedNoDenormals nd;int n=buf.getNumSamples();buf.clear();
+     { juce::ScopedLock sl(uiMidiLock);
+      for (const auto md : uiMidi) midi.addEvent(md.getMessage(), 0);
+      uiMidi.clear(); }
     float* L=buf.getWritePointer(0);float* R=buf.getNumChannels()>1?buf.getWritePointer(1):L;
     float bpm=120,ppq=0;
     if(auto* ph=getPlayHead())if(auto pos=ph->getPosition()){
