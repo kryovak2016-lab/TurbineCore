@@ -115,7 +115,7 @@ public:
     }
 
     void paint(juce::Graphics& g) override {
-        g.fillAll(juce::Colour(0xfff4f5f7)); 
+        g.fillAll(juce::Colour(0xff0a1220)); 
         drawFan(g); // The safe test
     }
 
