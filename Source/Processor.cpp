@@ -155,7 +155,10 @@ juce::AudioProcessorEditor* TurbineCoreAudioProcessor::createEditor()
 {
     return new TurbineCoreEditor(*this);
 }
-
+   const juce::String TurbineCoreAudioProcessor::getProgramName(int)
+   {
+       return {};
+   }
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
 {
     return new TurbineCoreAudioProcessor();
