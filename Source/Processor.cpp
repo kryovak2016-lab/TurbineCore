@@ -1,165 +1,145 @@
 #include "Processor.h"
 #include "Editor.h"
-
-static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
-{
-    std::vector<std::unique_ptr<juce::RangedAudioParameter>> params;
-
-    auto addFloat = [&](const juce::String& id, const juce::String& name, float min, float max, float def) {
-        params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{ id, 1 }, name, min, max, def));
-    };
-    auto addInt = [&](const juce::String& id, const juce::String& name, int min, int max, int def) {
-        params.push_back(std::make_unique<juce::AudioParameterInt>(juce::ParameterID{ id, 1 }, name, min, max, def));
-    };
-    auto addBool = [&](const juce::String& id, const juce::String& name, bool def) {
-        params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{ id, 1 }, name, def));
-    };
-    auto addChoice = [&](const juce::String& id, const juce::String& name, juce::StringArray choices, int def) {
-        params.push_back(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{ id, 1 }, name, choices, def));
-    };
-
-    addFloat("airflowPressure", "Airflow Pressure", 0.0f, 1.0f, 0.5f);
-    addFloat("turbulence", "Turbulence", 0.0f, 1.0f, 0.1f);
-    addFloat("breathNoise", "Breath Noise", 0.0f, 1.0f, 0.3f);
-    addFloat("pitchInstability", "Pitch Instability", 0.0f, 1.0f, 0.05f);
-    addFloat("filterCutoff", "Filter Cutoff", 200.0f, 12000.0f, 4000.0f);
-    addFloat("filterRes", "Filter Resonance", 0.0f, 1.0f, 0.3f);
-    addFloat("fanRpm", "Fan RPM", 0.0f, 1.0f, 0.5f);
-    addFloat("masterGain", "Master Gain", 0.0f, 1.0f, 0.7f);
-    addFloat("pressureDist", "Pressure Distortion", 0.0f, 1.0f, 0.2f);
-    addFloat("crystalRes", "Crystal Resonance", 0.0f, 1.0f, 0.4f);
-    addFloat("subharmonicGen", "Subharmonic Gen", 0.0f, 1.0f, 0.3f);
-    addFloat("stereoCyclone", "Stereo Cyclone", 0.0f, 1.0f, 0.2f);
-    addFloat("delayMix", "Delay Mix", 0.0f, 1.0f, 0.3f);
-    addFloat("reverbMix", "Reverb Mix", 0.0f, 1.0f, 0.4f);
-    addFloat("voxMix", "Vox Mix", 0.0f, 1.0f, 0.5f);
-    addFloat("seqBpm", "Sequencer BPM", 60.0f, 200.0f, 120.0f);
-
-    addBool("seqEnabled", "Sequencer Enabled", true);
-    addBool("routingMode", "Routing Mode", false);
-    addBool("personality", "Personality", false);
-
-    addChoice("instrument", "Instrument",
-        { "Bamboo", "Pan", "Clay", "Wooden", "Shell", "Cryo", "Bansuri", "Duduk", "Kaval", "Glass", "Bone", "Didge", "Dizi", "Xiao" }, 0);
-    addChoice("fanMode", "Fan Mode",
-        { "Continuous", "Intermittent", "Turbo", "Pulse", "Reverse", "Stall" }, 0);
-
-    for (int i = 0; i < 16; ++i)
-        addInt("step_" + juce::String(i), "Step " + juce::String(i + 1), 0, 6, 0);
-
-    return { params.begin(), params.end() };
-}
-
-TurbineCoreAudioProcessor::TurbineCoreAudioProcessor()
-    : AudioProcessor(BusesProperties()
-                     .withInput("Input", juce::AudioChannelSet::stereo(), true)
-                     .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
-      apvts(*this, nullptr, "Parameters", createParameterLayout())
-{
-}
-
-void TurbineCoreAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
-{
-    currentSampleRate = sampleRate;
-    airflowEngine.prepare(sampleRate);
-    
-    juce::dsp::ProcessSpec spec { sampleRate, (juce::uint32)samplesPerBlock, 2 };
-    mainFilter.prepare(spec);
-    masterReverb.prepare(spec);
-    
-    delayBuffer.setSize(2, (int)(sampleRate * 2.0));
-    delayBuffer.clear();
-}
-
-void TurbineCoreAudioProcessor::releaseResources() {}
-
-bool TurbineCoreAudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
-{
-    if (layouts.getMainOutputChannelSet() != juce::AudioChannelSet::stereo()) return false;
-    if (layouts.getMainOutputChannelSet() != layouts.getMainInputChannelSet()) return false;
-    return true;
-}
-
-void TurbineCoreAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
-{
-    juce::ScopedNoDenormals noDenormals;
-    auto totalNumInputChannels = getTotalNumInputChannels();
-    auto totalNumOutputChannels = getTotalNumOutputChannels();
-
-    for (auto i = totalNumInputChannels; i < totalNumOutputChannels; ++i)
-        buffer.clear(i, 0, buffer.getNumSamples());
-
-    keyboardState.processNextMidiBuffer(midiMessages, 0, buffer.getNumSamples(), true);
-
-    // Process Airflow Engine
-    // airflowEngine.process(buffer);
-
-    // Apply Filter
-    juce::dsp::AudioBlock<float> block(buffer);
-    juce::dsp::ProcessContextReplacing<float> context(block);
-    mainFilter.process(context);
-
-    // Update Scope and Peaks
-    float l = 0, r = 0;
-    for (int i = 0; i < buffer.getNumSamples(); ++i)
-    {
-        if (buffer.getNumChannels() > 0) l = std::max(l, std::abs(buffer.getSample(0, i)));
-        if (buffer.getNumChannels() > 1) r = std::max(r, std::abs(buffer.getSample(1, i)));
+TurbineProcessor::TurbineProcessor()
+ : AudioProcessor(BusesProperties().withOutput("Output",juce::AudioChannelSet::stereo(),true)),
+   apvts(*this,nullptr,"TURBINE",P::layout()){
+    formats.registerBasicFormats();
+    for(int i=0;i<4;++i)layers[i].bind(apvts,i);
+    vox.bind(apvts);}
+void TurbineProcessor::prepareToPlay(double s,int block){
+    sr=s;fan.prepare(s,block);delay.prepare(s);vox.prepare(s);
+    layerBuf.resize(block);voxBuf.resize(block);sendD.resize(block);sendR.resize(block);
+    for(auto& l:layers){l.sr=(float)s;l.filter.reset();l.eqLo.reset();l.eqMid.reset();l.eqHi.reset();}
+    reverb.reset();}
+void TurbineProcessor::loadLayerInstrument(int i,const juce::File& f){
+    double hostSR=sr;
+    juce::Thread::launch([this,i,f,hostSR]{auto inst=loadSfz(f,formats,hostSR);
+        if(inst)layers[i].setInstrument(inst,f.getFullPathName());});}
+void TurbineProcessor::loadVocalSample(const juce::File& f){
+    double hostSR=sr;
+    juce::Thread::launch([this,f,hostSR]{auto s=loadVocal(f,formats,hostSR);if(s)vox.setSample(s);});}
+void TurbineProcessor::processBlock(juce::AudioBuffer<float>& buf,juce::MidiBuffer& midi){
+    juce::ScopedNoDenormals nd;int n=buf.getNumSamples();buf.clear();
+    float* L=buf.getWritePointer(0);float* R=buf.getNumChannels()>1?buf.getWritePointer(1):L;
+    float bpm=120,ppq=0;
+    if(auto* ph=getPlayHead())if(auto pos=ph->getPosition()){
+        if(pos->getBpm())bpm=(float)*pos->getBpm();
+        if(pos->getPpqPosition())ppq=(float)*pos->getPpqPosition();}
+    currentBpm=bpm;
+    auto pv=[&](const char* id){return apvts.getRawParameterValue(id)->load();};
+    bool steps[8]={pv(P::seq1)>0.5f,pv(P::seq2)>0.5f,pv(P::seq3)>0.5f,pv(P::seq4)>0.5f,
+                   pv(P::seq5)>0.5f,pv(P::seq6)>0.5f,pv(P::seq7)>0.5f,pv(P::seq8)>0.5f};
+    fan.setSequencer(steps);
+    fan.process(n,pv(P::fanSpeed),(int)pv(P::fanMode),pv(P::fanIntensity),pv(P::fanTurb),
+                pv(P::fanPulse),pv(P::fanSwing),pv(P::rotSpeed),bpm,ppq,
+                pv(P::fanSync)>0.5f,(int)pv(P::fanDiv),
+                pv(P::airPressure),pv(P::airReverse)>0.5f,pv(P::seqRate));
+    // --- FIX 1: slew-smooth + floor the airflow so it SWELLS, never hard-gates to silence ---
+    static float fanSmooth=0.5f;
+    for(int i=0;i<n;++i){
+        fanSmooth+=(fan.mod[i]-fanSmooth)*0.004f;
+        fan.mod[i]=0.35f+0.65f*fanSmooth;
     }
-    peakLevelL.store(l);
-    peakLevelR.store(r);
-
-    if (scopeDecimate++ >= 4)
-    {
-        scopeDecimate = 0;
-        for (int i = 0; i < 64; ++i)
-        {
-            if (i < buffer.getNumSamples())
-                scopeBuffer[static_cast<size_t>(i)].store(buffer.getSample(0, i));
-        }
+    fanVis.store(fan.visPhase,std::memory_order_relaxed);
+    fanModVis.store(fan.mod[n/2],std::memory_order_relaxed);
+    float breath=jmax(pv(P::breath),breathCC);
+    breathVis.store(breath,std::memory_order_relaxed);
+    for(auto md:midi){
+        auto m=md.getMessage();int ch=m.getChannel();
+        if(m.isNoteOn()){
+            if(ch==16)vox.trigger();
+            else{for(auto& l:layers)l.noteOn(m.getNoteNumber(),m.getVelocity(),breath,(float)sr);
+                 vox.voc.noteOn(m.getNoteNumber());}}
+        else if(m.isNoteOff()){
+            if(ch==16)vox.release();
+            else{for(auto& l:layers)l.noteOff(m.getNoteNumber());vox.voc.noteOff(m.getNoteNumber());}}
+        else if(m.isController()){
+            int cc=m.getControllerNumber();int target=(int)pv(P::breathCC);
+            if((target==1&&cc==2)||(target==2&&cc==11)||(target==3&&cc==74))breathCC=m.getControllerValue()/127.f;}
+        else if(m.isAllNotesOff()||m.isAllSoundOff()){for(auto& l:layers)l.allOff();vox.release();}}
+    if(pv(P::voxPlay)>0.5f&&!vox.playing)vox.trigger();
+    float depth=pv(P::fanDepth)*0.6f,fanMix=pv(P::fanMix),toFilt=pv(P::fanToFilter);
+    std::fill(sendD.begin(),sendD.begin()+n,0.f);std::fill(sendR.begin(),sendR.begin()+n,0.f);
+    for(int li=0;li<4;++li){
+        auto& l=layers[li];l.render(layerBuf.data(),n,breath,fan.mod.data(),bpm,depth,toFilt);
+        float pan=l.par("pan");
+        float gl=std::cos((pan+1)*juce::MathConstants<float>::pi/4);
+        float gr=std::sin((pan+1)*juce::MathConstants<float>::pi/4);
+        float sd=l.par("sendDly"),sr2=l.par("sendRev");
+        for(int i=0;i<n;++i){float s=layerBuf[i]*0.7f; // FIX 2: headroom trim on the sum bus
+            L[i]+=s*gl;R[i]+=s*gr;sendD[i]+=s*sd;sendR[i]+=s*sr2;}}
+    vox.render(voxBuf.data(),n,fan.mod.data());
+    for(int i=0;i<n;++i){L[i]+=voxBuf[i]*0.7f;R[i]+=voxBuf[i]*0.7f;}
+    // --- FIX 3: level-compensated drive (tanh with makeup, gentler slope) ---
+    float drive=pv(P::drvAmt)*(1.f+pv(P::fanPressure)*0.8f);
+    float pc=pv(P::plCut)*std::pow(2.f,(fan.mod[n/2]-0.5f)*0.4f*depth);
+    plasmaL.set((float)sr,pc,pv(P::plRes));plasmaR.set((float)sr,pc,pv(P::plRes));
+    for(int i=0;i<n;++i){
+        float g=1.f+drive*4.f;
+        float comp=1.f/std::tanh(g); // makeup so drive doesn't add level
+        float dl=std::tanh(L[i]*g)*comp,dr=std::tanh(R[i]*g)*comp;
+        L[i]=L[i]*(1-drive)+dl*drive;R[i]=R[i]*(1-drive)+dr*drive;
+        if(drive>0.02f){float lp,bp,hp;
+            plasmaL.tick(L[i],lp,bp,hp);L[i]=L[i]*0.8f+bp*0.2f*drive;
+            plasmaR.tick(R[i],lp,bp,hp);R[i]=R[i]*0.8f+bp*0.2f*drive;}}
+    if(pv(P::gateOn)>0.5f){float hz=(bpm/60.f)/P::divBeats[(int)pv(P::gateDiv)];
+        for(int i=0;i<n;++i)gate.tick(L[i],R[i],hz,pv(P::gateDepth)*0.7f,pv(P::gateSwing),(float)sr);}
+    float dt=pv(P::dlySync)>0.5f?(60.f/bpm)*P::divBeats[(int)pv(P::dlyDiv)]:pv(P::dlyTime);
+    for(int i=0;i<n;++i){float dl=L[i]+sendD[i],dr=R[i]+sendD[i];
+        delay.tick(dl,dr,dt,pv(P::dlyFb),pv(P::dlyPing)>0.5f,pv(P::dlyMix)*0.7f);L[i]=dl;R[i]=dr;}
+    // --- FIX 4: single reverb path (no double send add) ---
+    juce::Reverb::Parameters rp;rp.roomSize=pv(P::revSize);rp.damping=pv(P::revDamp);
+    rp.wetLevel=pv(P::revMix)*0.6f;rp.dryLevel=1.f;rp.width=1.f;
+    reverb.setParameters(rp);
+    for(int i=0;i<n;++i){L[i]+=sendR[i]*pv(P::revMix)*0.3f;R[i]+=sendR[i]*pv(P::revMix)*0.3f;}
+    reverb.processStereo(L,R,n);
+    // --- Post-FX, gain-staged ---
+    float bloom=pv(P::fxBloom),doppler=pv(P::fxDoppler),airNoise=pv(P::fxNoise),metal=pv(P::fxMetal);
+    static float bloomEnv=0.f,metalL[1024]={0},metalR[1024]={0};static int metalIdx=0;
+    static float bloomPhase=0.f;
+    for(int i=0;i<n;++i){
+        // FIX 5: bloom follows the note envelope, scaled low
+        bloomEnv+=(std::abs(L[i])-bloomEnv)*0.002f;
+        if(bloom>0.01f){bloomPhase+=0.0035f;if(bloomPhase>1)bloomPhase-=1;
+            float sub=std::sin(2.f*juce::MathConstants<float>::pi*bloomPhase)*bloom*0.3f*juce::jmin(bloomEnv*3.f,1.f);
+            L[i]+=sub;R[i]+=sub;}
+        if(airNoise>0.01f){float nz=(juce::Random::getSystemRandom().nextFloat()*2.f-1.f)*airNoise*0.2f;
+            L[i]=L[i]*(1.f-airNoise*0.7f)+nz;R[i]=R[i]*(1.f-airNoise*0.7f)+nz;}
+        if(doppler>0.01f){float w=std::sin(2.f*juce::MathConstants<float>::pi*(float)i*0.001f)*doppler*0.0008f;
+            L[i]+=w*(L[i]-(i>0?L[i-1]:0));R[i]+=w*(R[i]-(i>0?R[i-1]:0));}
+        if(metal>0.01f){ // FIX 6: capped feedback + normalized + blended, not replaced
+            float fb=metal*0.5f;int rd=(metalIdx-256+1024)%1024;
+            float cL=(L[i]+metalL[rd]*fb)/(1.f+fb);
+            float cR=(R[i]+metalR[rd]*fb)/(1.f+fb);
+            metalL[metalIdx]=cL;metalR[metalIdx]=cR;
+            L[i]=L[i]*(1.f-metal*0.6f)+cL*metal*0.6f;
+            R[i]=R[i]*(1.f-metal*0.6f)+cR*metal*0.6f;
+            metalIdx=(metalIdx+1)%1024;}
     }
-}
-
-void TurbineCoreAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
-{
-    auto state = apvts.copyState();
-    std::unique_ptr<juce::XmlElement> xml(state.createXml());
-    copyXmlToBinary(*xml, destData);
-}
-
-void TurbineCoreAudioProcessor::setStateInformation(const void* data, int sizeInBytes)
-{
-    std::unique_ptr<juce::XmlElement> xmlState(getXmlFromBinary(data, sizeInBytes));
-    if (xmlState.get() != nullptr)
-        if (xmlState->hasTagName(apvts.state.getType()))
-            apvts.replaceState(juce::ValueTree::fromXml(*xmlState));
-}
-
-void TurbineCoreAudioProcessor::loadFactoryPreset(int presetIndex)
-{
-    currentPresetIndex.store(presetIndex);
-}
-
-void TurbineCoreAudioProcessor::applyPersonality(int mode)
-{
-    juce::ignoreUnused(mode);
-}
-
-void TurbineCoreAudioProcessor::copyScopeSamples(std::array<float, 64>& dest) const noexcept
-{
-    for (int i = 0; i < 64; ++i)
-        dest[static_cast<size_t>(i)] = scopeBuffer[static_cast<size_t>(i)].load();
-}
-
-juce::AudioProcessorEditor* TurbineCoreAudioProcessor::createEditor()
-{
-    return new TurbineCoreEditor(*this);
-}
-   const juce::String TurbineCoreAudioProcessor::getProgramName(int)
-   {
-       return {};
-   }
-juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
-{
-    return new TurbineCoreAudioProcessor();
-}
+    // --- FIX 7: master gain + memoryless soft ceiling at -1 dBFS (never reds, never pumps) ---
+    float mg=turbine_dsp::db2gain(pv(P::master));float pl=0,pr=0;
+    const float ceil=0.89f;
+    for(int i=0;i<n;++i){
+        L[i]=ceil*std::tanh(L[i]*mg/ceil);
+        R[i]=ceil*std::tanh(R[i]*mg/ceil);
+        pl=jmax(pl,std::abs(L[i]));pr=jmax(pr,std::abs(R[i]));}
+    meterL.store(pl,std::memory_order_relaxed);meterR.store(pr,std::memory_order_relaxed);}
+void TurbineProcessor::getStateInformation(juce::MemoryBlock& dest){
+    auto st=apvts.copyState();
+    for(int i=0;i<4;++i){juce::ValueTree c("INST"+juce::String(i));
+        c.setProperty("path",layers[i].instPath,nullptr);st.addChild(c,-1,nullptr);}
+    juce::ValueTree v("VOXPATH");
+    {juce::SpinLock::ScopedTryLockType tl(vox.lock);if(tl.isLocked()&&vox.sample)v.setProperty("path",vox.sample->name,nullptr);}
+    st.addChild(v,-1,nullptr);
+    if(auto xml=st.createXml())copyXmlToBinary(*xml,dest);}
+void TurbineProcessor::setStateInformation(const void* data,int size){
+    if(auto xml=getXmlFromBinary(data,size)){
+        auto st=juce::ValueTree::fromXml(*xml);
+        for(int i=0;i<4;++i){auto c=st.getChildWithName("INST"+juce::String(i));
+            if(c.isValid()){auto p=c["path"].toString();
+                if(juce::File(p).existsAsFile())loadLayerInstrument(i,juce::File(p));}
+            st.removeChild(c,nullptr);}
+        st.removeChild(st.getChildWithName("VOXPATH"),nullptr);
+        apvts.replaceState(st);}}
+juce::AudioProcessorEditor* TurbineProcessor::createEditor(){return new TurbineEditor(*this);}
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter(){return new TurbineProcessor();}
