@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.15)
 project(TurbineCore VERSION 1.0.0)
 
-find_package(JUCE REQUIRED)
+add_subdirectory(JUCE)
 
 juce_add_plugin(TurbineCore
     COMPANY_NAME "DrKryovak"
