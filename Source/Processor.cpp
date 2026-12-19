@@ -106,7 +106,7 @@ void TurbineCoreAudioProcessor::processBlock(juce::AudioBuffer<float>& buf, juce
 
     for (int i=0;i<n;++i){
         auto fr=airflowEngine.processSample((TurbineDSP::FanMode)fm,press,turb,breath,pInst,rpm,seqOn,bpm);
-        float mono=0;
+        float mono = 0.5f*(L[i]+R[i]);  // carry incoming audio (effect mode)
         for (auto& v:voices) if (v.active)
             mono += renderVoiceSample(v,inst,fr.pitchCentsOffset,fr.breathNoiseLevel,fr.harmonicIntensity,subH);
         mono *= fr.amplitudeGain;
