@@ -42,8 +42,8 @@ public:
 
         presetList.setModel(this);
         presetList.setRowHeight(46);
-        presetList.setColour(juce::ListBox::backgroundColourId,juce::Colours::transparentBlack);
-        presetList.setColour(juce::ListBox::outlineColourId,juce::Colours::transparentBlack);
+        presetList.setColour(juce::ListBox::backgroundColourId,juce::Colour(0x00000000));
+        presetList.setColour(juce::ListBox::outlineColourId,juce::Colour(0x00000000));
         addAndMakeVisible(presetList);
 
         startTimerHz(30);
@@ -55,8 +55,8 @@ public:
     {
         const auto& ps=TurbineParams::getFactoryPresets();
         if (row<0||row>=(int)ps.size()) return;
-        if (sel){ g.setColour(pal.lcd.withAlpha(0.9f)); g.fillRect(4,2,w-8,h-4); }
-        else { g.setColour(juce::Colours::black.withAlpha(0.35f)); g.fillRect(4,2,w-8,h-4); }
+        g.setColour(sel?pal.lcd.withAlpha(0.9f):juce::Colour(0xff0a0a0a));
+        g.fillRect(4,2,w-8,h-4);
         g.setColour(sel?juce::Colours::black:pal.lcdText);
         g.setFont(juce::Font(15.0f,juce::Font::bold));
         g.drawText(juce::String(ps[row].category),14,0,150,h,juce::Justification::left);
@@ -91,7 +91,7 @@ public:
     void drawTopBar(juce::Graphics& g)
     {
         g.setColour(juce::Colour(0xff0a0b0e));
-        g.fillRoundedRectangle(20,16,(float)(getWidth()-40),64,10);
+        g.fillRoundedRectangle(20.0f,16.0f,(float)(getWidth()-40),64.0f,10.0f);
         title.setColour(juce::Label::textColourId,pal.accent);
         for (int i=0;i<3;++i){
             float cx=300.0f+i*46.0f, cy=48.0f, r=14.0f;
@@ -113,9 +113,9 @@ public:
                        cx+std::cos(a)*(R+10),cy+std::sin(a)*(R+10),10.0f); }
         g.setColour(juce::Colour(0xff05060a)); g.fillEllipse(cx-R,cy-R,R*2,R*2);
         g.setColour(juce::Colour(0xff1a1d24)); g.drawEllipse(cx-R,cy-R,R*2,R*2,4.0f);
+        // Solid color blades (no gradient - avoids Colour API issues)
+        g.setColour(pal.fanCore);
         for (int i=0;i<12;++i){ float a=fanPhase+juce::MathConstants<float>::twoPi*(float)i/12.0f;
-            auto grad=juce::ColourGradient(pal.fanCore,cx,cy,pal.fanEdge,cx+std::cos(a)*R,cy+std::sin(a)*R,false);
-            g.setGradientFill(grad);
             g.drawLine(cx,cy,cx+std::cos(a)*(R-26),cy+std::sin(a)*(R-26),7.0f); }
         g.setColour(pal.fanCore.withAlpha(0.4f)); g.fillEllipse(cx-46,cy-46,92,92);
         g.setColour(pal.fanCore); g.fillEllipse(cx-22,cy-22,44,44);
@@ -140,7 +140,11 @@ public:
             float m=0; for (int j=0;j<64;++j) m+=std::abs(sc[j]); m/=64.0f;
             float hgt=juce::jlimit(2.0f,sp.getHeight()-10,m*300.0f);
             float t=(float)i/(float)bars;
-            auto c=pal.specA.interpolatedWith(pal.specB,t);
+            // Manual color interpolation (no Colour API call)
+            juce::Colour c = juce::Colour(
+                (int)(pal.specA.getRed()*(1.0f-t)+pal.specB.getRed()*t),
+                (int)(pal.specA.getGreen()*(1.0f-t)+pal.specB.getGreen()*t),
+                (int)(pal.specA.getBlue()*(1.0f-t)+pal.specB.getBlue()*t));
             g.setColour(c);
             g.fillRect((int)(sp.getX()+i*bw+1),(int)(sp.getBottom()-hgt),(int)(bw-2),(int)hgt);
         }
@@ -148,14 +152,15 @@ public:
         g.setColour(juce::Colour(0xff05060a)); g.fillRoundedRectangle(vu,6);
         float pk=proc.getPeakL(); int segs=14;
         for (int i=0;i<segs;++i){ float t=(float)i/(float)segs;
-            bool on=pk>t*0.9f; auto c=t<0.6f?juce::Colour(0xff33cc44):t<0.85f?juce::Colour(0xffe0c020):juce::Colour(0xffe03030);
+            bool on=pk>t*0.9f;
+            juce::Colour c = t<0.6f?juce::Colour(0xff33cc44):t<0.85f?juce::Colour(0xffe0c020):juce::Colour(0xffe03030);
             g.setColour(on?c:c.withAlpha(0.12f));
             g.fillRect((int)(vu.getX()+4),(int)(vu.getBottom()-(i+1)*12),(int)(vu.getWidth()-8),10); }
     }
 
     void drawKnobPanel(juce::Graphics& g)
     {
-        auto p=juce::Rectangle<float>(20,(float)(getHeight()-150),(float)(getWidth()-40),130);
+        auto p=juce::Rectangle<float>(20.0f,(float)(getHeight()-150),(float)(getWidth()-40),130.0f);
         g.setColour(juce::Colour(0xff0a0b0e)); g.fillRoundedRectangle(p,12);
         g.setColour(pal.halo.withAlpha(0.25f)); g.drawRoundedRectangle(p,12,1.5f);
     }
