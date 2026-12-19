@@ -1,7 +1,7 @@
 #include "Processor.h"
 #include "Editor.h"
 
-const juce::StringArray TurbineProcessor::srcNames = { "Bamboo", "Shakuhachi", "Pan", "Ocarina", "Shell", "SFZ" };
+const juce::StringArray TurbineProcessor::srcNames = { "SFZ Samples", "Model: Bamboo", "Model: Shakuhachi", "Model: Pan", "Model: Ocarina", "Model: Shell" };
 const juce::StringArray TurbineProcessor::fanModes = { "Smooth", "Pulse", "Swell", "Flutter", "Afterburner", "Stutter", "Turbulence", "Misfire", "Reverse", "Chop", "Gate", "Breath" };
 
 juce::AudioProcessorValueTreeState::ParameterLayout TurbineProcessor::layout() {
@@ -18,10 +18,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout TurbineProcessor::layout() {
     l.add(std::make_unique<F>("seqRate", "SEQ RATE", juce::NormalisableRange<float>(0.25f, 4.f, 0.01f), 1.f));
     l.add(std::make_unique<B>("fanSync", "SYNC", true));
     l.add(std::make_unique<B>("airReverse", "REV AIR", false));
-    l.add(std::make_unique<C>("src", "Source", srcNames, 0));
-    l.add(std::make_unique<C>("fanMode", "Fan Mode", fanModes, 0));
-    const bool def[16] = { true, false, true, false, true, true, false, true, true, false, true, false, true, true, false, true };
-    for (int i = 0; i < 16; ++i)
+    l.add(std::make_unique<C>("src", "Source", srcNames, 1));
+    l.add(std::make_unique<C>("fanMode", "Fan Mode", fanModes, 3));
+    const bool def[8] = { true, false, true, false, true, true, false, true };
+    for (int i = 0; i < 8; ++i)
         l.add(std::make_unique<B>("seq" + juce::String(i + 1), "Step " + juce::String(i + 1), def[i]));
     return l;
 }
@@ -38,28 +38,40 @@ void TurbineProcessor::processBlock(juce::AudioBuffer<float>& buf, juce::MidiBuf
     buf.clear();
     float* L = buf.getWritePointer(0);
     float* R = buf.getNumChannels() > 1 ? buf.getWritePointer(1) : L;
-
+    { juce::ScopedLock sl(uiMidiLock);
+      for (const auto md : uiMidi) midi.addEvent(md.getMessage(), 0);
+      uiMidi.clear(); }
     auto pv = [&](const char* id) { return apvts.getRawParameterValue(id)->load(); };
+    for (const auto md : midi) {
+        const auto m = md.getMessage();
+        if (m.isNoteOn()) {
+            int v = 0; while (v < 8 && voices[v].on) ++v; if (v == 8) v = 0;
+            voices[v].note = m.getNoteNumber(); voices[v].on = true;
+            voices[v].phase = 0.f; voices[v].f1 = 0.f; voices[v].f2 = 0.f;
+        } else if (m.isNoteOff()) {
+            for (auto& vc : voices) if (vc.on && vc.note == m.getNoteNumber()) vc.on = false;
+        } else if (m.isAllNotesOff() || m.isAllSoundOff()) {
+            for (auto& vc : voices) vc.on = false;
+        }
+    }
     const float fanHz = pv("fanSpeed"), depth = pv("fanDepth"), turb = pv("fanTurb");
     const float breath = pv("breath"), air = pv("airPressure"), cut = pv("plCut"), res = pv("plRes");
-    const float master = pv("master"); // 0-1, no dB conversion to avoid peaking
+    const float master = pv("master");
     const int mode = (int)pv("fanMode"), src = (int)pv("src");
     const float seqRate = pv("seqRate");
     const bool rev = pv("airReverse") > 0.5f;
-    bool steps[16];
-    for (int i = 0; i < 16; ++i)
+    bool steps[8];
+    for (int i = 0; i < 8; ++i)
         steps[i] = apvts.getRawParameterValue(("seq" + juce::String(i + 1)).toRawUTF8())->load() > 0.5f;
-    const float harm = (src == 1 ? 0.35f : src == 2 ? 0.10f : src == 3 ? 0.05f : src == 4 ? 0.25f : 0.15f);
-    const float nzAmt = (src == 4 ? 0.50f : src == 1 ? 0.35f : 0.20f);
+    const float harm = (src == 2 ? 0.35f : src == 3 ? 0.10f : src == 4 ? 0.05f : src == 5 ? 0.25f : 0.15f);
+    const float nzAmt = (src == 5 ? 0.50f : src == 2 ? 0.35f : 0.20f);
     const float stepDur = 0.25f / seqRate;
     const float twoPi = juce::MathConstants<float>::twoPi;
-    float pl = 0.f;
-
     for (int i = 0; i < n; ++i) {
         lfoPhase += (rev ? -fanHz : fanHz) / (float)sr;
         if (lfoPhase > 1.f) lfoPhase -= 1.f; if (lfoPhase < 0.f) lfoPhase += 1.f;
         stepClock += 1.f / (float)sr;
-        if (stepClock >= stepDur) { stepClock -= stepDur; stepIdx = (stepIdx + 1) & 15; }
+        if (stepClock >= stepDur) { stepClock -= stepDur; stepIdx = (stepIdx + 1) & 7; }
         float shape;
         switch (mode) {
             case 1:  shape = (lfoPhase < 0.5f ? 1.f : 0.f); break;
@@ -91,16 +103,16 @@ void TurbineProcessor::processBlock(juce::AudioBuffer<float>& buf, juce::MidiBuf
             vc.f2 += (vc.f1 - vc.f2) * coef;
             s += (vc.f2 * (1.f + res * 0.3f) + (vc.f1 - vc.f2) * res * 0.2f) * vc.env;
         }
-        s *= (0.35f + air * 0.75f) * mod * 0.25f * master; // 0.25f headroom to prevent peaking
-        // Soft clip limiter
+        s *= (0.35f + air * 0.75f) * mod * 0.30f * master;
         const float ceil = 0.95f;
         s = ceil * std::tanh(s / ceil);
         L[i] = s; R[i] = s;
-        pl = std::max(pl, std::abs(s));
     }
     { juce::SpinLock::ScopedLockType sl(scopeLock);
       const int count = juce::jmin(n, 1024);
       for (int i = 0; i < count; ++i) { scopeBuf[scopePos] = L[n - count + i]; scopePos = (scopePos + 1) & 1023; } }
+    float pl = 0.f;
+    for (int i = 0; i < n; ++i) pl = std::max(pl, std::abs(L[i]));
     meterL.store(pl, std::memory_order_relaxed);
     meterR.store(pl, std::memory_order_relaxed);
 }
