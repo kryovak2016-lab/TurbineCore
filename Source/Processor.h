@@ -15,7 +15,7 @@ public:
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
     const juce::String getName() const override { return "TURBINES"; }
-    bool acceptsMidi() const override { return true; }
+    bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override { return 0.0; }
@@ -39,11 +39,10 @@ public:
     static const juce::StringArray srcNames, fanModes;
 
 private:
-    struct Voice { int note = -1; float phase = 0.f, env = 0.f, f1 = 0.f, f2 = 0.f, nz = 0.f; bool on = false; };
-    std::array<Voice, 8> voices;
     double sr = 44100.0;
     float lfoPhase = 0.f, gateSmooth = 1.f, stepClock = 0.f;
     int stepIdx = 0;
+    float lp1 = 0.f, lp2 = 0.f;   // <-- new: filter state for incoming audio
     juce::Random rnd;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(TurbineProcessor)
 };
