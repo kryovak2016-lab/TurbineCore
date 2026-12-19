@@ -19,6 +19,7 @@ target_sources(TurbineCore
 target_include_directories(TurbineCore
     PRIVATE
         Source
+        ${CMAKE_BINARY_DIR}/TurbineCore_artefacts/JuceLibraryCode
 )
 
 target_link_libraries(TurbineCore
