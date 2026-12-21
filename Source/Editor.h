@@ -30,6 +30,14 @@ public:
         mk(kAir,"airflowPressure"); mk(kTurb,"turbulence"); mk(kBre,"breathNoise");
         mk(kCut,"filterCutoff"); mk(kRes,"filterRes"); mk(kRpm,"fanRpm"); mk(kMas,"masterGain");
 
+        const char* names[7]={"AIRFLOW","TURBULENCE","BREATH","CUTOFF","RESONANCE","FAN RPM","MASTER"};
+        for(int i=0;i<7;++i){
+            kLbl[i].setText(names[i],juce::dontSendNotification);
+            kLbl[i].setColour(juce::Label::textColourId,juce::Colours::white.withAlpha(0.85f));
+            kLbl[i].setFont(juce::Font(12.0f,juce::Font::bold));
+            addAndMakeVisible(kLbl[i]);
+        }
+
         for (int i=0;i<3;++i){
             skinBtn[i].setButtonText(i==0?"COCKPIT":i==1?"STEALTH":"NEON");
             skinBtn[i].setClickingTogglesState(true); skinBtn[i].setRadioGroupId(77);
@@ -113,7 +121,6 @@ public:
                        cx+std::cos(a)*(R+10),cy+std::sin(a)*(R+10),10.0f); }
         g.setColour(juce::Colour(0xff05060a)); g.fillEllipse(cx-R,cy-R,R*2,R*2);
         g.setColour(juce::Colour(0xff1a1d24)); g.drawEllipse(cx-R,cy-R,R*2,R*2,4.0f);
-        // Solid color blades (no gradient - avoids Colour API issues)
         g.setColour(pal.fanCore);
         for (int i=0;i<12;++i){ float a=fanPhase+juce::MathConstants<float>::twoPi*(float)i/12.0f;
             g.drawLine(cx,cy,cx+std::cos(a)*(R-26),cy+std::sin(a)*(R-26),7.0f); }
@@ -140,7 +147,6 @@ public:
             float m=0; for (int j=0;j<64;++j) m+=std::abs(sc[j]); m/=64.0f;
             float hgt=juce::jlimit(2.0f,sp.getHeight()-10,m*300.0f);
             float t=(float)i/(float)bars;
-            // Manual color interpolation (no Colour API call)
             juce::Colour c = juce::Colour(
                 (int)(pal.specA.getRed()*(1.0f-t)+pal.specB.getRed()*t),
                 (int)(pal.specA.getGreen()*(1.0f-t)+pal.specB.getGreen()*t),
@@ -172,7 +178,10 @@ public:
         presetList.setBounds(40,120,300,getHeight()-300);
         float y=(float)(getHeight()-130), step=(float)(getWidth()-80)/7.0f;
         juce::Slider* ks[]={&kAir,&kTurb,&kBre,&kCut,&kRes,&kRpm,&kMas};
-        for (int i=0;i<7;++i) kLbl[i].setBounds(60+(int)(i*step),(int)y-16,(int)(step-20),16);
+        for (int i=0;i<7;++i){
+            ks[i]->setBounds(60+(int)(i*step),(int)y,(int)(step-20),110);
+            kLbl[i].setBounds(60+(int)(i*step),(int)y-16,(int)(step-20),16);
+        }
     }
 
 private:
@@ -199,6 +208,7 @@ private:
     Palette pal;
     float fanPhase=0.0f;
     juce::Label title;
+    juce::Slider kAir,kTurb,kBre,kCut,kRes,kRpm,kMas;
     juce::Label kLbl[7];
     juce::TextButton skinBtn[3];
     juce::ListBox presetList;
