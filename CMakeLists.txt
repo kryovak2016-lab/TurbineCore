@@ -6,9 +6,9 @@ add_subdirectory(JUCE)
 juce_add_plugin(TurbineCore
     COMPANY_NAME "DrKryovak"
     PLUGIN_MANUFACTURER_CODE DrKr
-    PLUGIN_CODE TrbC
+    PLUGIN_CODE TrbD
     FORMATS VST3
-    PRODUCT_NAME "TurbineCore"
+    PRODUCT_NAME "TurbineCore2"
 )
 
 # This line forces CMake to generate the missing JuceHeader.h file
