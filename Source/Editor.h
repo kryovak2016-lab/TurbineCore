@@ -199,7 +199,7 @@ private:
     Palette pal;
     float fanPhase=0.0f;
     juce::Label title;
-    juce::Slider kAir,kTurb,kBre,kCut,kRes,kRpm,kMas;
+    juce::Label kLbl[7];
     juce::TextButton skinBtn[3];
     juce::ListBox presetList;
     std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>> att;
