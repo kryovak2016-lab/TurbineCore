@@ -14,14 +14,15 @@ public:
         // --- Layout Setup ---
         title.setText("TURBINE CORE", juce::dontSendNotification);
         title.setFont(juce::Font(32.0f, juce::Font::bold));
-        title.setColour(juce::Label::textColourId, juce::Colours::white);
+        title.setColour(juce::Label::textColourId, juce::Colour(0xffe0f0ff)); // Pale blue-white text
         addAndMakeVisible(title);
 
-        // Knobs setup (Same IDs as before, just visual update)
+        // Knobs setup
         auto mk=[&](juce::Slider& s,const char* id){
-            s.setSliderStyle(juce::Slider::RotaryVerticalDrag);
+            s.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag); // Better feel than vertical only
             s.setTextBoxStyle(juce::Slider::TextBoxBelow,false,90,18);
             s.setColour(juce::Slider::textBoxTextColourId, juce::Colour(0xffaaccff));
+            s.setColour(juce::Slider::trackColourId, juce::Colour(0xff00ffff)); // Cyan track base
             addAndMakeVisible(s);
             att.push_back(std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(proc.apvts,id,s));
         };
@@ -32,8 +33,8 @@ public:
         const char* names[7]={"AIRFLOW","TURBULENCE","BREATH","CUTOFF","DRIFT","FAN RPM","MASTER"};
         for(int i=0;i<7;++i){
             kLbl[i].setText(names[i],juce::dontSendNotification);
-            kLbl[i].setColour(juce::Label::textColourId, juce::Colour(0xff88bbff));
-            kLbl[i].setFont(juce::Font(11.0f, juce::Font::bold));
+            kLbl[i].setColour(juce::Label::textColourId, juce::Colour(0xff6699cc));
+            kLbl[i].setFont(juce::Font(10.0f, juce::Font::bold));
             addAndMakeVisible(kLbl[i]);
         }
 
@@ -41,39 +42,50 @@ public:
         modeBtn[0].setButtonText("STEALTH"); modeBtn[1].setButtonText("NEON");
         for(auto& b : modeBtn) { 
             b.setClickingTogglesState(true); b.setRadioGroupId(99); 
+            b.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff0a1530));
+            b.setColour(juce::TextButton::buttonOnColourId, juce::Colour(0xffffaa00)); // Hot orange when active
+            b.setColour(juce::TextButton::textColourOffId, juce::Colour(0xff446688));
+            b.setColour(juce::TextButton::textColourOnId, juce::Colours::black);
             addAndMakeVisible(b); 
         }
-        modeBtn[1].setToggleState(true, juce::dontSendNotification); // Default to Neon/Thermal
+        modeBtn[1].setToggleState(true, juce::dontSendNotification); 
         
         presetList.setModel(this);
-        presetList.setRowHeight(36);
+        presetList.setRowHeight(32);
         presetList.setColour(juce::ListBox::backgroundColourId, juce::Colour(0x00000000));
         addAndMakeVisible(presetList);
         
-        startTimerHz(60); // High framerate for smooth fan spin
+        startTimerHz(60); 
     }
     
     ~TurbineCoreEditor() override {}
 
     void timerCallback() override { 
-        fanAngle += 0.5f + (float)kRpm.getValue() * 2.0f; 
+        fanAngle += 0.8f + (float)kRpm.getValue() * 3.0f; 
         if(fanAngle > 360.f) fanAngle -= 360.f;
         repaint(); 
     }
 
     void paint(juce::Graphics& g) override
     {
-        // 1. Background & Chassis
-        drawThermalChassis(g);
+        // 1. Background & Chassis (Deep Cobalt)
+        g.fillAll(juce::Colour(0xff020510));
         
-        // 2. Main Components
+        // Draw Panels with Hard Shadows first
+        drawPanelShadow(g, 30, 80, getWidth()-60, getHeight()-180); // Main inner area
+        
+        // 2. Components
         drawPresetBrowser(g);
-        drawHeatTurbine(g);
+        drawHeatTurbine(g); // Centerpiece
         drawSpectrumHUD(g);
-        drawReticle(g);
+        drawReticle(g);     // On top of turbine
         
-        // 3. Overlays
+        // 3. Controls Area Background
+        drawControlDeck(g);
+        
+        // 4. Global Overlays
         drawScanlines(g);
+        drawVignette(g); // Darkens edges slightly for focus
     }
 
     void resized() override
@@ -95,67 +107,72 @@ public:
 private:
     // --- DRAWING HELPERS ---
 
-    void drawThermalChassis(juce::Graphics& g)
+    void drawPanelShadow(juce::Graphics& g, int x, int y, int w, int h)
     {
-        // Deep Cobalt Gradient Background
-        juce::Rectangle<float> r(0,0,(float)getWidth(),(float)getHeight());
-        g.fillLinearGradient({0,0}, {0,(float)getHeight()}, 
-                             juce::Colour(0xff020510), juce::Colour(0xff0a1530), true);
-        
-        // Outer Bezel Frame
-        g.setColour(juce::Colour(0xff1a2b4c));
-        g.drawRect(r.reduced(10), 4);
-        
-        // Inner Panel Shadow Simulation
-        g.setColour(juce::Colour(0x44000000));
-        g.fillRect(30, 80, (float)getWidth()-60, (float)getHeight()-180);
+        // Offset shadow
+        g.setColour(juce::Colour(0x88000000));
+        g.fillRect(x+4, y+4, w, h);
+        // Panel face
+        g.setColour(juce::Colour(0xff0a1530));
+        g.fillRect(x, y, w, h);
+        // Highlight edge (Top/Left)
+        g.setColour(juce::Colour(0x44ffffff));
+        g.drawLine(x, y, x+w, y, 1.0f);
+        g.drawLine(x, y, x, y+h, 1.0f);
+        // Shadow edge (Bottom/Right)
+        g.setColour(juce::Colour(0x88000000));
+        g.drawLine(x, y+h, x+w, y+h, 1.0f);
+        g.drawLine(x+w, y, x+w, y+h, 1.0f);
     }
 
     void drawHeatTurbine(juce::Graphics& g)
     {
         float cx = (float)getWidth() * 0.5f;
         float cy = (float)getHeight() * 0.45f;
-        float radius = 160.0f;
+        float radius = 150.0f;
 
-        // Housing Ring (Metallic Dark Blue)
-        g.setColour(juce::Colour(0xff0f182b));
-        g.fillEllipse(cx-radius-20, cy-radius-20, (radius+20)*2, (radius+20)*2);
-        g.setColour(juce::Colour(0xff2a4066));
-        g.drawEllipse(cx-radius-20, cy-radius-20, (radius+20)*2, (radius+20)*2, 3.0f);
+        // Housing Ring (Dark Metal)
+        g.setColour(juce::Colour(0xff050a15));
+        g.fillEllipse(cx-radius-25, cy-radius-25, (radius+25)*2, (radius+25)*2);
+        
+        // Inner Bezel Highlight
+        g.setColour(juce::Colour(0xff1a2b4c));
+        g.drawEllipse(cx-radius-25, cy-radius-25, (radius+25)*2, (radius+25)*2, 2.0f);
+        g.setColour(juce::Colour(0x44ffffff));
+        g.drawArc(cx-radius-25, cy-radius-25, (radius+25)*2, (radius+25)*2, 0, MathConstants<float>::pi, false, 1.0f);
 
-        // Fan Blades with Heat Map
+        // Fan Blades - Solid Colors for Speed & Clarity
         int numBlades = 12;
+        float bladeWidthDeg = 25.0f;
+        
         for (int i=0; i<numBlades; ++i) {
-            float angle = fanAngle + (360.0f / numBlades) * i;
-            float rad = juce::degreesToRadians(angle);
+            float angleStart = fanAngle + (360.0f / numBlades) * i;
             
-            // Create Path for Blade
-            juce::Path blade;
-            blade.startNewSubPath(cx, cy);
-            blade.lineTo(cx + std::cos(rad - 0.1f) * radius, cy + std::sin(rad - 0.1f) * radius);
-            blade.lineTo(cx + std::cos(rad + 0.1f) * radius, cy + std::sin(rad + 0.1f) * radius);
-            blade.closeSubPath();
-
-            // Heat Color Logic: Center is Red/White, Edge is Cyan/Green
-            // We approximate this by filling with a radial gradient centered at hub
-            juce::Colour centreCol = juce::Colour(0xffffaa00); // Orange/Yellow hot
-            juce::Colour edgeCol = juce::Colour(0xff00ffff);   // Cyan cool
+            // Color Mapping based on index to simulate heat distribution statically? 
+            // No, let's make ALL blades hot in center, cool at tip using segments.
             
-            g.setGradientFill(juce::RadialGradient(centreCol, cx, cy, edgeCol, cx, cy, radius));
-            g.fillPath(blade);
-            
-            // Motion Blur Ghosting (Draw previous positions faintly)
-            g.setOpacity(0.3f);
-            g.setColour(edgeCol.withAlpha(0.5f));
-            g.strokePath(blade, juce::PathStrokeType(1.0f));
-            g.setOpacity(1.0f);
+            // Segment 1: Core (Hot Red/Orange)
+            drawBladeSegment(g, cx, cy, 0, radius*0.4f, angleStart-bladeWidthDeg/2, angleStart+bladeWidthDeg/2, juce::Colour(0xffff3300));
+            // Segment 2: Mid (Yellow/Green)
+            drawBladeSegment(g, cx, cy, radius*0.4f, radius*0.75f, angleStart-bladeWidthDeg/2, angleStart+bladeWidthDeg/2, juce::Colour(0xffffff00));
+            // Segment 3: Tip (Cool Cyan)
+            drawBladeSegment(g, cx, cy, radius*0.75f, radius, angleStart-bladeWidthDeg/2, angleStart+bladeWidthDeg/2, juce::Colour(0xff00ffff));
         }
         
-        // Central Hub Glow
+        // Central Hub Glow (Simple Circle Stack)
+        g.setColour(juce::Colour(0xffffaa00).withAlpha(0.8f));
+        g.fillEllipse(cx-15, cy-15, 30, 30);
         g.setColour(juce::Colour(0xffffffff));
-        g.fillEllipse(cx-10, cy-10, 20, 20);
-        g.setColour(juce::Colour(0xffff4400).withAlpha(0.6f));
-        g.fillEllipse(cx-25, cy-25, 50, 50);
+        g.fillEllipse(cx-5, cy-5, 10, 10);
+    }
+
+    void drawBladeSegment(juce::Graphics& g, float cx, float cy, float rIn, float rOut, float degStart, float degEnd, juce::Colour col)
+    {
+        g.setColour(col);
+        g.fillPie(cx-rOut, cy-rOut, rOut*2, rOut*2, juce::degreesToRadians(degStart), juce::degreesToRadians(degEnd-degStart));
+        // Cut out inner circle to make it a ring segment
+        g.setColour(juce::Colour(0xff050a15)); // Match housing bg
+        g.fillEllipse(cx-rIn, cy-rIn, rIn*2, rIn*2);
     }
 
     void drawReticle(juce::Graphics& g)
@@ -163,37 +180,33 @@ private:
         float cx = (float)getWidth() * 0.5f;
         float cy = (float)getHeight() * 0.45f;
         
-        g.setColour(juce::Colours::red.withAlpha(0.8f));
-        g.drawLine(cx-180, cy, cx-20, cy, 1.5f); // Left line
-        g.drawLine(cx+20, cy, cx+180, cy, 1.5f); // Right line
-        g.drawLine(cx, cy-180, cx, cy-20, 1.5f); // Top line
-        g.drawLine(cx, cy+20, cx, cy+180, 1.5f); // Bottom line
+        g.setColour(juce::Colours::red.withAlpha(0.9f));
+        g.drawLine(cx-170, cy, cx-20, cy, 1.5f); 
+        g.drawLine(cx+20, cy, cx+170, cy, 1.5f); 
+        g.drawLine(cx, cy-170, cx, cy-20, 1.5f); 
+        g.drawLine(cx, cy+20, cx, cy+170, 1.5f); 
         
         // Tri-dot target
         g.setColour(juce::Colours::red);
         g.fillEllipse(cx-3, cy-3, 6, 6);
-        g.fillEllipse(cx-15, cy+10, 4, 4);
-        g.fillEllipse(cx+15, cy+10, 4, 4);
+        g.fillEllipse(cx-12, cy+8, 3, 3);
+        g.fillEllipse(cx+12, cy+8, 3, 3);
     }
 
     void drawSpectrumHUD(juce::Graphics& g)
     {
-        // Placeholder for the top-right spectrum area
         juce::Rectangle<float> box((float)getWidth()-350, 100, 300, 150);
-        g.setColour(juce::Colour(0xff050a15));
-        g.fillRoundedRectangle(box, 8);
-        g.setColour(juce::Colour(0xff3366aa));
-        g.drawRoundedRectangle(box, 8, 1.0f);
+        drawPanelShadow(g, (int)box.getX(), (int)box.getY(), (int)box.getWidth(), (int)box.getHeight());
         
         g.setColour(juce::Colour(0xff88ccff));
-        g.setFont(12.0f);
+        g.setFont(10.0f);
         g.drawText("THERMAL READOUT", box.getX()+10, box.getY()+5, 200, 20, juce::Justification::left);
         
-        // Simulated waveform
+        // Waveform
         juce::Path wave;
         wave.startNewSubPath(box.getX()+10, box.getCentreY());
-        for(int x=0; x<(int)box.getWidth()-20; x+=5) {
-            float h = std::sin(x*0.1f + Time::getCurrentTime().secondsSinceEpoch) * 30.0f;
+        for(int x=0; x<(int)box.getWidth()-20; x+=4) {
+            float h = std::sin(x*0.15f + Time::getCurrentTime().secondsSinceEpoch) * 20.0f;
             wave.lineTo(box.getX()+10+x, box.getCentreY()+h);
         }
         g.strokePath(wave, juce::PathStrokeType(2.0f), juce::Colour(0xffff4400));
@@ -202,16 +215,35 @@ private:
     void drawPresetBrowser(juce::Graphics& g)
     {
          juce::Rectangle<float> box(40, 100, 280, (float)getHeight()-280);
-         g.setColour(juce::Colour(0x44000000));
-         g.fillRoundedRectangle(box, 8);
+         drawPanelShadow(g, (int)box.getX(), (int)box.getY(), (int)box.getWidth(), (int)box.getHeight());
+    }
+
+    void drawControlDeck(juce::Graphics& g)
+    {
+        // Bottom strip background
+        g.setColour(juce::Colour(0xff0a1530));
+        g.fillRect(0, getHeight()-160, getWidth(), 160);
+        // Top highlight line
+        g.setColour(juce::Colour(0x44ffffff));
+        g.drawLine(0, (float)getHeight()-160, (float)getWidth(), (float)getHeight()-160, 1.0f);
     }
 
     void drawScanlines(juce::Graphics& g)
     {
-        g.setColour(juce::Colour(0x11ffffff)); // Very faint white/blue
-        for (int y = 0; y < getHeight(); y += 4) {
+        g.setColour(juce::Colour(0x08ffffff)); // Extremely faint
+        for (int y = 0; y < getHeight(); y += 3) {
             g.drawLine(0, (float)y, (float)getWidth(), (float)y, 1.0f);
         }
+    }
+    
+    void drawVignette(juce::Graphics& g)
+    {
+        // Simple corner darkening using rectangles
+        g.setColour(juce::Colour(0x44000000));
+        g.fillRect(0,0, 50, getHeight());
+        g.fillRect(getWidth()-50,0, 50, getHeight());
+        g.fillRect(0,0, getWidth(), 50);
+        g.fillRect(0,getHeight()-50, getWidth(), 50);
     }
 
     // ListBox Model Implementation
@@ -222,14 +254,14 @@ private:
         if (row<0||row>=(int)ps.size()) return;
         
         if(sel) {
-            g.setColour(juce::Colour(0xccffff00)); // Bright Yellow-Green selection
+            g.setColour(juce::Colour(0xccffff00)); 
             g.fillRect(0,0,w,h);
             g.setColour(juce::Colours::black);
         } else {
             g.setColour(juce::Colour(0xffaaddff));
         }
         
-        g.setFont(juce::Font(14.0f, juce::Font::bold));
+        g.setFont(juce::Font(12.0f, juce::Font::bold));
         g.drawText(juce::String(row+1).padded('0',3) + ": " + ps[row].name, 10, 0, w-20, h, juce::Justification::left);
     }
     void listBoxItemClicked(int row, const juce::MouseEvent&) override { proc.loadFactoryPreset(row); }
