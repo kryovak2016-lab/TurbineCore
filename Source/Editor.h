@@ -15,11 +15,9 @@ public:
     {
         setSize(1280,720);
         setPalette(0);
-
         title.setText("TURBINE CORE", juce::dontSendNotification);
         title.setFont(juce::Font(30.0f,juce::Font::bold));
         addAndMakeVisible(title);
-
         auto mk=[&](juce::Slider& s,const char* id){
             s.setSliderStyle(juce::Slider::RotaryVerticalDrag);
             s.setTextBoxStyle(juce::Slider::TextBoxBelow,false,90,18);
@@ -29,7 +27,6 @@ public:
         };
         mk(kAir,"airflowPressure"); mk(kTurb,"turbulence"); mk(kBre,"breathNoise");
         mk(kCut,"filterCutoff"); mk(kRes,"filterRes"); mk(kRpm,"fanRpm"); mk(kMas,"masterGain");
-
         const char* names[7]={"AIRFLOW","TURBULENCE","BREATH","CUTOFF","RESONANCE","FAN RPM","MASTER"};
         for(int i=0;i<7;++i){
             kLbl[i].setText(names[i],juce::dontSendNotification);
@@ -37,7 +34,6 @@ public:
             kLbl[i].setFont(juce::Font(12.0f,juce::Font::bold));
             addAndMakeVisible(kLbl[i]);
         }
-
         for (int i=0;i<3;++i){
             skinBtn[i].setButtonText(i==0?"COCKPIT":i==1?"STEALTH":"NEON");
             skinBtn[i].setClickingTogglesState(true); skinBtn[i].setRadioGroupId(77);
@@ -47,17 +43,14 @@ public:
         skinBtn[0].onClick=[this]{ setPalette(0); };
         skinBtn[1].onClick=[this]{ setPalette(1); };
         skinBtn[2].onClick=[this]{ setPalette(2); };
-
         presetList.setModel(this);
         presetList.setRowHeight(46);
         presetList.setColour(juce::ListBox::backgroundColourId,juce::Colour(0x00000000));
         presetList.setColour(juce::ListBox::outlineColourId,juce::Colour(0x00000000));
         addAndMakeVisible(presetList);
-
         startTimerHz(30);
     }
     ~TurbineCoreEditor() override {}
-
     int getNumRows() override { return (int)TurbineParams::getFactoryPresets().size(); }
     void paintListBoxItem(int row, juce::Graphics& g, int w, int h, bool sel) override
     {
@@ -72,44 +65,31 @@ public:
     }
     void listBoxItemClicked(int row, const juce::MouseEvent&) override
     { proc.loadFactoryPreset(row); }
-
     void timerCallback() override { fanPhase+=0.02f+(float)kRpm.getValue()*0.06f; repaint(); }
-
     void paint(juce::Graphics& g) override
     {
         g.fillAll(juce::Colour(0xff06070a));
-        for (int i=0;i<40;++i){
-            float x=(float)((i*97)%getWidth()), y=(float)((i*53)%getHeight());
-            g.setColour(juce::Colour(0xff0c0d10).withAlpha(0.6f));
-            g.fillRoundedRectangle(x,y,120,40,18);
-        }
-        for (int i=0;i<24;++i){
-            g.setColour(juce::Colour(0xff3a1404).withAlpha(0.5f));
+        for (int i=0;i<40;++i){ float x=(float)((i*97)%getWidth()), y=(float)((i*53)%getHeight());
+            g.setColour(juce::Colour(0xff0c0d10).withAlpha(0.6f)); g.fillRoundedRectangle(x,y,120,40,18); }
+        for (int i=0;i<24;++i){ g.setColour(juce::Colour(0xff3a1404).withAlpha(0.5f));
             g.drawLine((float)((i*131)%getWidth()),(float)((i*71)%getHeight()),
-                       (float)(((i*131)+60)%getWidth()),(float)(((i*71)+90)%getHeight()),1.2f);
-        }
-        for (int i=0;i<18;++i){
-            g.setColour(pal.halo.withAlpha(0.10f));
+                       (float)(((i*131)+60)%getWidth()),(float)(((i*71)+90)%getHeight()),1.2f); }
+        for (int i=0;i<18;++i){ g.setColour(pal.halo.withAlpha(0.10f));
             g.drawLine((float)((i*211)%getWidth()),(float)((i*97)%getHeight()),
-                       (float)(((i*211)+140)%getWidth()),(float)((i*97)%getHeight()),1.0f);
-        }
+                       (float)(((i*211)+140)%getWidth()),(float)((i*97)%getHeight()),1.0f); }
         drawTopBar(g); drawFan(g); drawRightPanel(g); drawKnobPanel(g);
     }
-
     void drawTopBar(juce::Graphics& g)
     {
         g.setColour(juce::Colour(0xff0a0b0e));
         g.fillRoundedRectangle(20.0f,16.0f,(float)(getWidth()-40),64.0f,10.0f);
         title.setColour(juce::Label::textColourId,pal.accent);
-        for (int i=0;i<3;++i){
-            float cx=300.0f+i*46.0f, cy=48.0f, r=14.0f;
+        for (int i=0;i<3;++i){ float cx=300.0f+i*46.0f, cy=48.0f, r=14.0f;
             g.setColour(pal.halo); g.drawEllipse(cx-r,cy-r,r*2,r*2,2.0f);
             g.setColour(pal.accent);
             for (int b=0;b<4;++b){ float a=fanPhase*2.0f+juce::MathConstants<float>::twoPi*(float)b/4.0f;
-                g.drawLine(cx,cy,cx+std::cos(a)*(r-3),cy+std::sin(a)*(r-3),2.0f); }
-        }
+                g.drawLine(cx,cy,cx+std::cos(a)*(r-3),cy+std::sin(a)*(r-3),2.0f); } }
     }
-
     void drawFan(juce::Graphics& g)
     {
         const float cx=(float)getWidth()*0.5f, cy=330.0f, R=180.0f;
@@ -135,7 +115,6 @@ public:
         g.drawText("TEMP: NOMINAL",cx+R-150,cy-R+30,150,18,juce::Justification::right);
         g.drawText("SYNC: LOCKED",cx+R-150,cy-R+50,150,18,juce::Justification::right);
     }
-
     void drawRightPanel(juce::Graphics& g)
     {
         auto sp=juce::Rectangle<float>((float)(getWidth()-360),120,300,150);
@@ -143,34 +122,28 @@ public:
         g.setColour(pal.halo.withAlpha(0.4f)); g.drawRoundedRectangle(sp,8,1.5f);
         std::array<float,64> sc{}; proc.copyScopeSamples(sc);
         int bars=24; float bw=sp.getWidth()/(float)bars;
-        for (int i=0;i<bars;++i){
-            float m=0; for (int j=0;j<64;++j) m+=std::abs(sc[j]); m/=64.0f;
-            float hgt=juce::jlimit(2.0f,sp.getHeight()-10,m*300.0f);
-            float t=(float)i/(float)bars;
+        for (int i=0;i<bars;++i){ float m=0; for (int j=0;j<64;++j) m+=std::abs(sc[j]); m/=64.0f;
+            float hgt=juce::jlimit(2.0f,sp.getHeight()-10,m*300.0f); float t=(float)i/(float)bars;
             juce::Colour c = juce::Colour(
                 (int)(pal.specA.getRed()*(1.0f-t)+pal.specB.getRed()*t),
                 (int)(pal.specA.getGreen()*(1.0f-t)+pal.specB.getGreen()*t),
                 (int)(pal.specA.getBlue()*(1.0f-t)+pal.specB.getBlue()*t));
             g.setColour(c);
-            g.fillRect((int)(sp.getX()+i*bw+1),(int)(sp.getBottom()-hgt),(int)(bw-2),(int)hgt);
-        }
+            g.fillRect((int)(sp.getX()+i*bw+1),(int)(sp.getBottom()-hgt),(int)(bw-2),(int)hgt); }
         auto vu=juce::Rectangle<float>((float)(getWidth()-360),290,40,180);
         g.setColour(juce::Colour(0xff05060a)); g.fillRoundedRectangle(vu,6);
         float pk=proc.getPeakL(); int segs=14;
-        for (int i=0;i<segs;++i){ float t=(float)i/(float)segs;
-            bool on=pk>t*0.9f;
+        for (int i=0;i<segs;++i){ float t=(float)i/(float)segs; bool on=pk>t*0.9f;
             juce::Colour c = t<0.6f?juce::Colour(0xff33cc44):t<0.85f?juce::Colour(0xffe0c020):juce::Colour(0xffe03030);
             g.setColour(on?c:c.withAlpha(0.12f));
             g.fillRect((int)(vu.getX()+4),(int)(vu.getBottom()-(i+1)*12),(int)(vu.getWidth()-8),10); }
     }
-
     void drawKnobPanel(juce::Graphics& g)
     {
         auto p=juce::Rectangle<float>(20.0f,(float)(getHeight()-150),(float)(getWidth()-40),130.0f);
         g.setColour(juce::Colour(0xff0a0b0e)); g.fillRoundedRectangle(p,12);
         g.setColour(pal.halo.withAlpha(0.25f)); g.drawRoundedRectangle(p,12,1.5f);
     }
-
     void resized() override
     {
         title.setBounds(40,28,300,40);
@@ -180,10 +153,8 @@ public:
         juce::Slider* ks[]={&kAir,&kTurb,&kBre,&kCut,&kRes,&kRpm,&kMas};
         for (int i=0;i<7;++i){
             ks[i]->setBounds(60+(int)(i*step),(int)y,(int)(step-20),110);
-            kLbl[i].setBounds(60+(int)(i*step),(int)y-16,(int)(step-20),16);
-        }
+            kLbl[i].setBounds(60+(int)(i*step),(int)y-16,(int)(step-20),16); }
     }
-
 private:
     void setPalette(int i)
     {
@@ -200,8 +171,7 @@ private:
             skinBtn[i2].setColour(juce::TextButton::buttonOnColourId,pal.accent);
             skinBtn[i2].setColour(juce::TextButton::textColourOnId,juce::Colours::black);
             skinBtn[i2].setColour(juce::TextButton::textColourOffId,pal.accent);
-            skinBtn[i2].setColour(juce::TextButton::buttonColourId,juce::Colour(0xff0a0b0e));
-        }
+            skinBtn[i2].setColour(juce::TextButton::buttonColourId,juce::Colour(0xff0a0b0e)); }
         repaint();
     }
     TurbineCoreAudioProcessor& proc;
