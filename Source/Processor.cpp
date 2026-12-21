@@ -43,32 +43,36 @@ void TurbineCoreAudioProcessor::handleMidiEvent(const juce::MidiMessage& m)
     }
 }
 
+// NEW FLUTE ENGINE: Pure sine wave + breath noise. No harsh harmonics.
 float TurbineCoreAudioProcessor::renderVoiceSample(WindVoice& v, int inst,
         float pitchCents, float breathLevel, float harmDrive, float subMix)
 {
-    const double f0 = 440.0 * std::pow(2.0,(v.midiNote-69)/12.0)
-                    * std::pow(2.0,(pitchCents)/1200.0);
+    const double f0 = 440.0 * std::pow(2.0,(v.midiNote-69)/12.0) * std::pow(2.0,(pitchCents)/1200.0);
     const double twoPi = juce::MathConstants<double>::twoPi;
     const double invSr = 1.0/currentSampleRate;
-    v.phase1 += f0*invSr;     if (v.phase1>=1.0) v.phase1-=1.0;
+    
+    v.phase1 += f0*invSr; if (v.phase1>=1.0) v.phase1-=1.0;
     v.phase2 += f0*2.0*invSr; if (v.phase2>=1.0) v.phase2-=1.0;
-    v.subPhase += f0*0.5*invSr; if (v.subPhase>=1.0) v.subPhase-=1.0;
+    
     const float tgt = v.releasing?0.0f:1.0f;
-    const float rate = v.releasing?0.0006f:0.0018f;
+    const float rate = v.releasing?0.0005f:0.002f; // Slower attack/release for flute
     v.env += (tgt-v.env)*rate;
     if (v.releasing && v.env<0.0002f){ v.env=0; v.active=false; }
-    const float bright = 0.25f + (inst%5)*0.12f;
-    const float reed   = (inst==7||inst==12||inst==8)?0.4f:0.0f;
-    const float airy   = (inst==4||inst==10||inst==1)?0.6f:0.3f;
-    const float inhar  = (inst==9||inst==10)?0.004f:0.0f;
+
+    // 1. Pure Fundamental (The Flute Body)
     float s = std::sin(twoPi*v.phase1);
-    s += (0.45f*bright*harmDrive)*std::sin(twoPi*v.phase2*(1.0+inhar));
-    s += (0.25f*bright*harmDrive)*std::sin(twoPi*v.phase1*3.0);
-    s += (0.12f*bright*harmDrive)*std::sin(twoPi*v.phase1*4.0);
-    s += reed*0.3f*std::sin(twoPi*v.phase2*2.5);
-    s += (noiseRng.nextFloat()*2.0f-1.0f)*breathLevel*airy*0.35f;
-    s += subMix*0.5f*std::sin(twoPi*v.subPhase);
-    return s*v.env*0.07f; // LOWERED GAIN HERE
+    
+    // 2. Very subtle 2nd harmonic (Only if 'bright' is high, otherwise keep it pure)
+    float bright = 0.25f + (inst%5)*0.12f;
+    if (bright > 0.35f) {
+        s += 0.08f * std::sin(twoPi*v.phase2); 
+    }
+
+    // 3. Breath Noise (Essential for Flute)
+    float noise = (noiseRng.nextFloat()*2.0f-1.0f);
+    s += noise * breathLevel * 0.15f; 
+
+    return s * v.env * 0.6f; // Safe gain
 }
 
 void TurbineCoreAudioProcessor::processBlock(juce::AudioBuffer<float>& buf, juce::MidiBuffer& midi)
@@ -77,6 +81,8 @@ void TurbineCoreAudioProcessor::processBlock(juce::AudioBuffer<float>& buf, juce
     const int n=buf.getNumSamples();
     keyboardState.processNextMidiBuffer(midi,0,n,true);
     for (const auto md : midi) handleMidiEvent(md.getMessage());
+    
+    // Drone logic
     bool any=false; for (auto& v:voices) if (v.active){ any=true; break; }
     if (!any){ auto& v=voices[0]; v.active=true; v.releasing=false; v.midiNote=60;
         v.phase1=v.phase2=v.subPhase=0.0; v.env=0.0f; }
@@ -94,7 +100,7 @@ void TurbineCoreAudioProcessor::processBlock(juce::AudioBuffer<float>& buf, juce
         airflowEngine.setStep(i,(TurbineDSP::AirflowStep)(int)pv(("step_"+juce::String(i)).toRawUTF8()));
 
     mainFilter.setCutoffFrequency(cutoff);
-    mainFilter.setResonance(clampF(res,0.0f,3.5f)); // CAPPED RESONANCE HERE
+    mainFilter.setResonance(clampF(res,0.0f,2.0f)); // Lower resonance to prevent squeal
 
     float* L=buf.getWritePointer(0);
     float* R=buf.getNumChannels()>1?buf.getWritePointer(1):L;
@@ -105,15 +111,19 @@ void TurbineCoreAudioProcessor::processBlock(juce::AudioBuffer<float>& buf, juce
         float mono = 0.5f*(L[i]+R[i]);
         for (auto& v:voices) if (v.active)
             mono += renderVoiceSample(v,inst,fr.pitchCentsOffset,fr.breathNoiseLevel,fr.harmonicIntensity,subH);
+        
         mono *= fr.amplitudeGain;
-        // REMOVED THE METALLIC RING LINE HERE
+        
+        // NO DISTORTION. Just a soft limiter to prevent clipping.
+        mono = std::tanh(mono * 0.8f); 
+
         mono  = mainFilter.processSample(0,mono);
-        float drive=1.0f+pDist*fr.driveAmount*1.2f; // TAMED DRIVE HERE
-        mono = std::tanh(mono*0.4f*drive); // TAMED TANH HERE
+
         float dl = delayBuffer.getSample(0,(delayWritePos-dSamples+delayBuffer.getNumSamples())%delayBuffer.getNumSamples());
         float out = mono + dMix*dl;
         delayBuffer.setSample(0,delayWritePos,out);
         delayWritePos=(delayWritePos+1)%delayBuffer.getNumSamples();
+        
         const float w = 1.0f+cycl*0.25f;
         L[i]=out*w; R[i]=out*(2.0f-w);
     }
@@ -127,8 +137,8 @@ void TurbineCoreAudioProcessor::processBlock(juce::AudioBuffer<float>& buf, juce
 
     float pl=0,pr=0;
     for (int i=0;i<n;++i){
-        L[i]=std::tanh(L[i]*master*0.45f); // TAMED MASTER OUTPUT HERE
-        R[i]=std::tanh(R[i]*master*0.45f); // TAMED MASTER OUTPUT HERE
+        L[i]=std::tanh(L[i]*master*0.5f); // Safe master volume
+        R[i]=std::tanh(R[i]*master*0.5f);
         pl=std::max(pl,std::abs(L[i])); pr=std::max(pr,std::abs(R[i]));
     }
     peakLevelL.store(pl); peakLevelR.store(pr);
