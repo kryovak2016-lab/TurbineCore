@@ -172,7 +172,7 @@ public:
         presetList.setBounds(40,120,300,getHeight()-300);
         float y=(float)(getHeight()-130), step=(float)(getWidth()-80)/7.0f;
         juce::Slider* ks[]={&kAir,&kTurb,&kBre,&kCut,&kRes,&kRpm,&kMas};
-        for (int i=0;i<7;++i) ks[i]->setBounds(60+(int)(i*step),(int)y,(int)(step-20),110);
+        for (int i=0;i<7;++i) kLbl[i].setBounds(60+(int)(i*step),(int)y-16,(int)(step-20),16);
     }
 
 private:
