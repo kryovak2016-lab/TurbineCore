@@ -12,23 +12,9 @@ juce_add_plugin(TurbineCore
     VST3_CATEGORY "Instrument|Synth"
 )
 
+juce_generate_juce_header(TurbineCore)
+
 target_sources(TurbineCore
     PRIVATE
         Source/Processor.cpp
-)
-
-target_include_directories(TurbineCore
-    PRIVATE
-        Source
-        ${CMAKE_CURRENT_BINARY_DIR}/TurbineCore_artefacts/JuceLibraryCode
-)
-
-target_link_libraries(TurbineCore
-    PRIVATE
-        juce::juce_audio_utils
-        juce::juce_dsp
-    PUBLIC
-        juce::juce_recommended_config_flags
-        juce::juce_recommended_lto_flags
-        juce::juce_recommended_warning_flags
 )
