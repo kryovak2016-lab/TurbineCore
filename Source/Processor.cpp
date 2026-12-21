@@ -32,7 +32,7 @@ void TurbineCoreAudioProcessor::handleMidiEvent(const juce::MidiMessage& m)
     if (m.isNoteOn()){
         int slot=-1;
         for (int i=0;i<kMaxVoices;++i) if (!voices[i].active){ slot=i; break; }
-        if (slot<0){ slot=0; }
+        if (slot<0) slot=0;
         auto& v=voices[slot];
         v.active=true; v.releasing=false; v.midiNote=m.getNoteNumber();
         v.phase1=v.phase2=v.subPhase=0.0; v.env=0.0f;
@@ -50,23 +50,17 @@ float TurbineCoreAudioProcessor::renderVoiceSample(WindVoice& v, int inst,
                     * std::pow(2.0,(pitchCents)/1200.0);
     const double twoPi = juce::MathConstants<double>::twoPi;
     const double invSr = 1.0/currentSampleRate;
-
     v.phase1 += f0*invSr;     if (v.phase1>=1.0) v.phase1-=1.0;
     v.phase2 += f0*2.0*invSr; if (v.phase2>=1.0) v.phase2-=1.0;
     v.subPhase += f0*0.5*invSr; if (v.subPhase>=1.0) v.subPhase-=1.0;
-
-    // env
     const float tgt = v.releasing?0.0f:1.0f;
     const float rate = v.releasing?0.0006f:0.0018f;
     v.env += (tgt-v.env)*rate;
     if (v.releasing && v.env<0.0002f){ v.env=0; v.active=false; }
-
-    // per-instrument colour
-    const float bright = 0.25f + (inst%5)*0.12f;          // 0.25..0.73
-    const float reed   = (inst==7||inst==12||inst==8)?0.4f:0.0f; // duduk/dizi/kaval buzz
-    const float airy   = (inst==4||inst==10||inst==1)?0.6f:0.3f; // shell/bone/pan breathy
-    const float inhar  = (inst==9||inst==10)?0.004f:0.0f;  // glass/bone shimmer
-
+    const float bright = 0.25f + (inst%5)*0.12f;
+    const float reed   = (inst==7||inst==12||inst==8)?0.4f:0.0f;
+    const float airy   = (inst==4||inst==10||inst==1)?0.6f:0.3f;
+    const float inhar  = (inst==9||inst==10)?0.004f:0.0f;
     float s = std::sin(twoPi*v.phase1);
     s += (0.45f*bright*harmDrive)*std::sin(twoPi*v.phase2*(1.0+inhar));
     s += (0.25f*bright*harmDrive)*std::sin(twoPi*v.phase1*3.0);
@@ -84,7 +78,8 @@ void TurbineCoreAudioProcessor::processBlock(juce::AudioBuffer<float>& buf, juce
     keyboardState.processNextMidiBuffer(midi,0,n,true);
     for (const auto md : midi) handleMidiEvent(md.getMessage());
     bool any=false; for (auto& v:voices) if (v.active){ any=true; break; }
-    if (!any){ auto& v=voices[0]; v.active=true; v.releasing=false; v.midiNote=60; v.phase1=v.phase2=v.subPhase=0.0; v.env=0.0f; }
+    if (!any){ auto& v=voices[0]; v.active=true; v.releasing=false; v.midiNote=60;
+        v.phase1=v.phase2=v.subPhase=0.0; v.env=0.0f; }
 
     auto pv=[&](const char* id){ return apvts.getRawParameterValue(id)->load(); };
     const int inst=(int)pv("instrument"), fm=(int)pv("fanMode");
@@ -107,26 +102,22 @@ void TurbineCoreAudioProcessor::processBlock(juce::AudioBuffer<float>& buf, juce
 
     for (int i=0;i<n;++i){
         auto fr=airflowEngine.processSample((TurbineDSP::FanMode)fm,press,turb,breath,pInst,rpm,seqOn,bpm);
-        float mono = 0.5f*(L[i]+R[i]);  // carry incoming audio (effect mode)
+        float mono = 0.5f*(L[i]+R[i]);
         for (auto& v:voices) if (v.active)
             mono += renderVoiceSample(v,inst,fr.pitchCentsOffset,fr.breathNoiseLevel,fr.harmonicIntensity,subH);
         mono *= fr.amplitudeGain;
-        mono += cRes*0.15f*std::sin(juce::MathConstants<float>::twoPi*mono*0.5f); // crystal shimmer
+        mono += cRes*0.15f*std::sin(juce::MathConstants<float>::twoPi*mono*0.5f);
         mono  = mainFilter.processSample(0,mono);
-        // drive
         float drive=1.0f+pDist*fr.driveAmount*4.0f;
         mono = std::tanh(mono*drive);
-        // delay
         float dl = delayBuffer.getSample(0,(delayWritePos-dSamples+delayBuffer.getNumSamples())%delayBuffer.getNumSamples());
         float out = mono + dMix*dl;
         delayBuffer.setSample(0,delayWritePos,out);
         delayWritePos=(delayWritePos+1)%delayBuffer.getNumSamples();
-        // stereo cyclone width
         const float w = 1.0f+cycl*0.25f;
         L[i]=out*w; R[i]=out*(2.0f-w);
     }
 
-    // reverb (block)
     juce::dsp::AudioBlock<float> blk(buf);
     juce::dsp::ProcessContextReplacing<float> ctx(blk);
     auto params=masterReverb.getParameters();
