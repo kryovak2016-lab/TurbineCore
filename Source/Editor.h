@@ -18,6 +18,7 @@ public:
         title.setText("TURBINE CORE", juce::dontSendNotification);
         title.setFont(juce::Font(30.0f,juce::Font::bold));
         addAndMakeVisible(title);
+        
         auto mk=[&](juce::Slider& s,const char* id){
             s.setSliderStyle(juce::Slider::RotaryVerticalDrag);
             s.setTextBoxStyle(juce::Slider::TextBoxBelow,false,90,18);
@@ -25,9 +26,12 @@ public:
             addAndMakeVisible(s);
             att.push_back(std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(proc.apvts,id,s));
         };
+        
+        // SWAPPED RESONANCE FOR DRIFT (pitchInstability)
         mk(kAir,"airflowPressure"); mk(kTurb,"turbulence"); mk(kBre,"breathNoise");
-        mk(kCut,"filterCutoff"); mk(kRes,"filterRes"); mk(kRpm,"fanRpm"); mk(kMas,"masterGain");
-        const char* names[7]={"AIRFLOW","TURBULENCE","BREATH","CUTOFF","RESONANCE","FAN RPM","MASTER"};
+        mk(kCut,"filterCutoff"); mk(kDrift,"pitchInstability"); mk(kRpm,"fanRpm"); mk(kMas,"masterGain");
+        
+        const char* names[7]={"AIRFLOW","TURBULENCE","BREATH","CUTOFF","DRIFT","FAN RPM","MASTER"};
         for(int i=0;i<7;++i){
             kLbl[i].setText(names[i],juce::dontSendNotification);
             kLbl[i].setColour(juce::Label::textColourId,juce::Colours::white.withAlpha(0.85f));
@@ -150,7 +154,8 @@ public:
         for (int i=0;i<3;++i) skinBtn[i].setBounds(getWidth()-300+i*80,32,74,36);
         presetList.setBounds(40,120,300,getHeight()-300);
         float y=(float)(getHeight()-130), step=(float)(getWidth()-80)/7.0f;
-        juce::Slider* ks[]={&kAir,&kTurb,&kBre,&kCut,&kRes,&kRpm,&kMas};
+        // SWAPPED kRes FOR kDrift
+        juce::Slider* ks[]={&kAir,&kTurb,&kBre,&kCut,&kDrift,&kRpm,&kMas};
         for (int i=0;i<7;++i){
             ks[i]->setBounds(60+(int)(i*step),(int)y,(int)(step-20),110);
             kLbl[i].setBounds(60+(int)(i*step),(int)y-16,(int)(step-20),16); }
@@ -178,7 +183,7 @@ private:
     Palette pal;
     float fanPhase=0.0f;
     juce::Label title;
-    juce::Slider kAir,kTurb,kBre,kCut,kRes,kRpm,kMas;
+    juce::Slider kAir,kTurb,kBre,kCut,kDrift,kRpm,kMas; // SWAPPED kRes FOR kDrift
     juce::Label kLbl[7];
     juce::TextButton skinBtn[3];
     juce::ListBox presetList;
