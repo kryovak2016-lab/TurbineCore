@@ -6,10 +6,10 @@ add_subdirectory(JUCE)
 juce_add_plugin(TurbineCore
     COMPANY_NAME "DrKryovak"
     PLUGIN_MANUFACTURER_CODE DrKr
-    PLUGIN_CODE TrbF
+    PLUGIN_CODE TrbG
     FORMATS VST3
-    PRODUCT_NAME "TurbineCore3"
-    VST3_CATEGORY "Instrument|Synth"
+    PRODUCT_NAME "TurbineCore4"
+    VST3_CATEGORIES "Instrument|Synth"
 )
 
 juce_generate_juce_header(TurbineCore)
