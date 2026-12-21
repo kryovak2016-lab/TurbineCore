@@ -5,24 +5,22 @@ add_subdirectory(JUCE)
 
 juce_add_plugin(TurbineCore
     COMPANY_NAME "DrKryovak"
-    VST3_CATEGORY "Instrument|Synth"
-    PLUGIN_CODE TrbD
+    PLUGIN_MANUFACTURER_CODE DrKr
+    PLUGIN_CODE TrbC
     FORMATS VST3
-    PRODUCT_NAME "TurbineCore2"
+    PRODUCT_NAME "TurbineCore"
+    VST3_CATEGORY "Instrument|Synth"
 )
-
-# This line forces CMake to generate the missing JuceHeader.h file
-juce_generate_juce_header(TurbineCore)
 
 target_sources(TurbineCore
     PRIVATE
         Source/Processor.cpp
-        Source/Editor.h
 )
 
-target_include_directories(TurbineCore 
+target_include_directories(TurbineCore
     PRIVATE
         Source
+        ${CMAKE_CURRENT_BINARY_DIR}/TurbineCore_artefacts/JuceLibraryCode
 )
 
 target_link_libraries(TurbineCore
