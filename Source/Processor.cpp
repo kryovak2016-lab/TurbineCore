@@ -81,8 +81,10 @@ void TurbineCoreAudioProcessor::processBlock(juce::AudioBuffer<float>& buf, juce
 {
     juce::ScopedNoDenormals nd;
     // no clear: incoming audio passes through, MIDI adds synth on top
-    keyboardState.processNextMidiBuffer(midi,0,n,true);
+        keyboardState.processNextMidiBuffer(midi,0,n,true);
     for (const auto md : midi) handleMidiEvent(md.getMessage());
+    bool any=false; for (auto& v:voices) if (v.active){ any=true; break; }
+    if (!any){ auto& v=voices[0]; v.active=true; v.releasing=false; v.midiNote=60; v.phase1=v.phase2=v.subPhase=0.0; v.env=0.0f; }
 
     auto pv=[&](const char* id){ return apvts.getRawParameterValue(id)->load(); };
     const int inst=(int)pv("instrument"), fm=(int)pv("fanMode");
