@@ -68,7 +68,7 @@ float TurbineCoreAudioProcessor::renderVoiceSample(WindVoice& v, int inst,
     s += reed*0.3f*std::sin(twoPi*v.phase2*2.5);
     s += (noiseRng.nextFloat()*2.0f-1.0f)*breathLevel*airy*0.35f;
     s += subMix*0.5f*std::sin(twoPi*v.subPhase);
-    return s*v.env*0.22f;
+    return s*v.env*0.07f; // LOWERED GAIN HERE
 }
 
 void TurbineCoreAudioProcessor::processBlock(juce::AudioBuffer<float>& buf, juce::MidiBuffer& midi)
@@ -94,7 +94,7 @@ void TurbineCoreAudioProcessor::processBlock(juce::AudioBuffer<float>& buf, juce
         airflowEngine.setStep(i,(TurbineDSP::AirflowStep)(int)pv(("step_"+juce::String(i)).toRawUTF8()));
 
     mainFilter.setCutoffFrequency(cutoff);
-    mainFilter.setResonance(clampF(res,0.0f,12.0f));
+    mainFilter.setResonance(clampF(res,0.0f,3.5f)); // CAPPED RESONANCE HERE
 
     float* L=buf.getWritePointer(0);
     float* R=buf.getNumChannels()>1?buf.getWritePointer(1):L;
@@ -106,10 +106,10 @@ void TurbineCoreAudioProcessor::processBlock(juce::AudioBuffer<float>& buf, juce
         for (auto& v:voices) if (v.active)
             mono += renderVoiceSample(v,inst,fr.pitchCentsOffset,fr.breathNoiseLevel,fr.harmonicIntensity,subH);
         mono *= fr.amplitudeGain;
-        mono += cRes*0.15f*std::sin(juce::MathConstants<float>::twoPi*mono*0.5f);
+        // REMOVED THE METALLIC RING LINE HERE
         mono  = mainFilter.processSample(0,mono);
-        float drive=1.0f+pDist*fr.driveAmount*4.0f;
-        mono = std::tanh(mono*drive);
+        float drive=1.0f+pDist*fr.driveAmount*1.2f; // TAMED DRIVE HERE
+        mono = std::tanh(mono*0.4f*drive); // TAMED TANH HERE
         float dl = delayBuffer.getSample(0,(delayWritePos-dSamples+delayBuffer.getNumSamples())%delayBuffer.getNumSamples());
         float out = mono + dMix*dl;
         delayBuffer.setSample(0,delayWritePos,out);
@@ -127,8 +127,8 @@ void TurbineCoreAudioProcessor::processBlock(juce::AudioBuffer<float>& buf, juce
 
     float pl=0,pr=0;
     for (int i=0;i<n;++i){
-        L[i]=std::tanh(L[i]*master*1.1f);
-        R[i]=std::tanh(R[i]*master*1.1f);
+        L[i]=std::tanh(L[i]*master*0.45f); // TAMED MASTER OUTPUT HERE
+        R[i]=std::tanh(R[i]*master*0.45f); // TAMED MASTER OUTPUT HERE
         pl=std::max(pl,std::abs(L[i])); pr=std::max(pr,std::abs(R[i]));
     }
     peakLevelL.store(pl); peakLevelR.store(pr);
