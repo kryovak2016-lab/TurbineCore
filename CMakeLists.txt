@@ -20,7 +20,7 @@ target_sources(TurbineCore
         Source/Editor.h
 )
 
-target_include_directories(TurbineCore
+target_include_directories(TurbineCore 
     PRIVATE
         Source
 )
