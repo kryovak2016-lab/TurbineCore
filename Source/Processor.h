@@ -1,5 +1,6 @@
 #pragma once
 #include <JuceHeader.h>
+#include <juce_dsp/juce_dsp.h>
 #include "Airflow.h"
 #include "Params.h"
 #include <array>
