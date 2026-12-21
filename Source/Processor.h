@@ -42,7 +42,7 @@ public:
     juce::AudioProcessorValueTreeState apvts;
 private:
     struct WindVoice { bool active=false, releasing=false; int midiNote=60;
-        double phase1=0, phase2=0, subPhase=0; float env=0; };
+    double phase1=0, phase2=0, phase3=0, subPhase=0; float env=0; float noiseFilter=0; };
     static constexpr int kMaxVoices=8;
     std::array<WindVoice,kMaxVoices> voices{};
     TurbineDSP::AirflowEngine airflowEngine;
