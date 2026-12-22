@@ -35,123 +35,65 @@ namespace TurbineParams
         float voxMix;
     };
 
-    inline const std::array<FactoryPreset, 19>& getFactoryPresets()
+    inline const std::array<FactoryPreset, 14>& getFactoryPresets()
     {
-        static const std::array<FactoryPreset, 19> presets {{
-            {
-                "Night Flight", "FUTURISTIC",
-                "P43 NVG tactical wind lead with crystal overtones & ping-pong",
-                5, 3, 1, 0, 0.78f, 0.26f, 0.38f, 0.14f, 4900.0f, 3.6f, 3.4f, true, 118.0f,
-                0.18f, 0.52f, 0.20f, 0.54f, 0.38f, 0.46f, false, 0.0f
-            },
-            {
-                "Deep Turbine", "FUTURISTIC",
-                "Heavy industrial turbine drone with deep subharmonic bloom",
-                11, 0, 1, 0, 0.86f, 0.28f, 0.34f, 0.12f, 2400.0f, 3.2f, 1.8f, false, 108.0f,
-                0.24f, 0.34f, 0.64f, 0.32f, 0.30f, 0.52f, false, 0.0f
-            },
-            {
-                "Rotor Wash", "BEAUTIFUL",
-                "Sweeping atmospheric pan flute pad on cyclic rotor swells",
-                1, 3, 0, 0, 0.72f, 0.22f, 0.46f, 0.11f, 5800.0f, 2.0f, 2.2f, false, 110.0f,
-                0.00f, 0.48f, 0.14f, 0.56f, 0.40f, 0.58f, false, 0.0f
-            },
-            {
-                "Stealth Mode", "AGGRESSIVE",
-                "Dark sub-octave wind stealth pulse with resonant cutoff",
-                7, 4, 2, 1, 0.80f, 0.34f, 0.28f, 0.16f, 2100.0f, 4.8f, 2.6f, true, 110.0f,
-                0.38f, 0.24f, 0.62f, 0.30f, 0.30f, 0.40f, false, 0.0f
-            },
-            {
-                "Chopper Blade", "AGGRESSIVE",
-                "High-RPM intermittent fan blades slicing wooden flute harmonics",
-                3, 1, 2, 1, 0.88f, 0.58f, 0.42f, 0.24f, 3900.0f, 5.4f, 8.4f, true, 128.0f,
-                0.54f, 0.38f, 0.35f, 0.60f, 0.32f, 0.34f, false, 0.0f
-            },
-            {
-                "Thermal Bamboo Stalker", "FUTURISTIC",
-                "Overblown bamboo shakuhachi with 16-step pulse & crystal cyclone",
-                0, 3, 1, 0, 0.74f, 0.35f, 0.42f, 0.22f, 4100.0f, 4.2f, 3.6f, true, 118.0f,
-                0.24f, 0.45f, 0.22f, 0.48f, 0.38f, 0.44f, false, 0.0f
-            },
-            {
-                "Himalayan Glass Sanctuary", "BEAUTIFUL",
-                "Pure continuous Andean pan pipes with shimmer cathedral wash",
-                1, 0, 0, 0, 0.62f, 0.10f, 0.30f, 0.08f, 6400.0f, 1.4f, 1.1f, false, 110.0f,
-                0.00f, 0.56f, 0.12f, 0.28f, 0.34f, 0.58f, false, 0.0f
-            },
-            {
-                "Canyon Wind Whistle", "BEAUTIFUL",
-                "Airy bone whistle carried by steady canyon wind & cavern echo",
-                10, 0, 0, 0, 0.66f, 0.16f, 0.48f, 0.14f, 5600.0f, 2.1f, 1.5f, false, 112.0f,
-                0.00f, 0.42f, 0.08f, 0.36f, 0.36f, 0.56f, false, 0.0f
-            },
-            {
-                "Chinese Dizi Dragon", "BEAUTIFUL",
-                "Singing bamboo Dizi with dimo reed membrane buzz & tape echo",
-                12, 3, 0, 0, 0.74f, 0.18f, 0.36f, 0.14f, 6200.0f, 2.2f, 1.6f, false, 112.0f,
-                0.04f, 0.48f, 0.14f, 0.35f, 0.34f, 0.54f, false, 0.0f
-            },
-            {
-                "Jade Temple Xiao", "BEAUTIFUL",
-                "Deep meditative Chinese Xiao vertical bamboo inside stone cavern",
-                13, 0, 0, 0, 0.64f, 0.12f, 0.44f, 0.10f, 4400.0f, 1.6f, 0.9f, false, 96.0f,
-                0.00f, 0.36f, 0.22f, 0.24f, 0.32f, 0.60f, false, 0.0f
-            },
-            {
-                "Ocarina of the Clouds", "BEAUTIFUL",
-                "Warm clay ocarina floating through golden ping-pong sky halls",
-                2, 0, 0, 0, 0.70f, 0.08f, 0.28f, 0.09f, 5200.0f, 1.5f, 1.2f, false, 108.0f,
-                0.00f, 0.44f, 0.10f, 0.26f, 0.38f, 0.56f, false, 0.0f
-            },
-            {
-                "Aurora Glass Cathedral", "BEAUTIFUL",
-                "Pure glass flute breathing gently through slow Pressure Pulse swells",
-                9, 3, 0, 0, 0.72f, 0.12f, 0.34f, 0.08f, 6800.0f, 1.6f, 1.2f, false, 104.0f,
-                0.00f, 0.68f, 0.18f, 0.48f, 0.38f, 0.62f, false, 0.0f
-            },
-            {
-                "Crystal Glass Shimmer", "BEAUTIFUL",
-                "Crystal glass flute with fourth-harmonic bell shimmer & long tail",
-                9, 0, 0, 0, 0.68f, 0.14f, 0.28f, 0.10f, 7600.0f, 1.8f, 1.4f, false, 100.0f,
-                0.00f, 0.74f, 0.10f, 0.42f, 0.36f, 0.58f, false, 0.0f
-            },
-            {
-                "Xenomorph Cockpit Vox", "VOX ALIEN",
-                "Cryo-Pipe driven through intermittent fan blades & vocal chop",
-                5, 1, 1, 1, 0.85f, 0.46f, 0.32f, 0.16f, 5200.0f, 3.8f, 5.5f, true, 112.0f,
-                0.38f, 0.35f, 0.30f, 0.64f, 0.36f, 0.45f, true, 0.85f
-            },
-            {
-                "Reverse Thrust Ocarina", "BEAUTIFUL",
-                "Clay ocarina pulled backwards through Reverse Thrust suction",
-                2, 4, 0, 0, 0.68f, 0.22f, 0.48f, 0.25f, 3400.0f, 2.6f, 1.8f, false, 105.0f,
-                0.06f, 0.38f, 0.16f, 0.44f, 0.48f, 0.52f, false, 0.0f
-            },
-            {
-                "Armenian Duduk Reactor", "FUTURISTIC",
-                "Warm apricot-wood duduk reed with subharmonic bloom & pulse",
-                7, 3, 1, 0, 0.82f, 0.38f, 0.34f, 0.20f, 3200.0f, 3.6f, 2.8f, true, 108.0f,
-                0.22f, 0.28f, 0.48f, 0.40f, 0.35f, 0.48f, false, 0.0f
-            },
-            {
-                "Bansuri Monsoon Drift", "BEAUTIFUL",
-                "Silky Indian bamboo bansuri carried on slow monsoon wind gusts",
-                6, 3, 0, 0, 0.68f, 0.16f, 0.42f, 0.12f, 5000.0f, 1.8f, 1.4f, false, 102.0f,
-                0.00f, 0.40f, 0.15f, 0.38f, 0.34f, 0.50f, false, 0.0f
-            },
-            {
-                "Balkan Kaval Starlight", "FUTURISTIC",
-                "Rim-blown wooden Kaval with intermittent cuts & stereo cyclone",
-                8, 1, 1, 0, 0.78f, 0.32f, 0.38f, 0.18f, 4600.0f, 3.2f, 4.2f, true, 120.0f,
-                0.18f, 0.45f, 0.20f, 0.62f, 0.36f, 0.44f, false, 0.0f
-            },
-            {
-                "Subharmonic Didgeridoo Abyss", "AGGRESSIVE",
-                "Massive eucalyptus didgeridoo drone with Turbo Burst & saturation",
-                11, 2, 2, 1, 0.92f, 0.64f, 0.36f, 0.28f, 2900.0f, 5.8f, 4.8f, true, 124.0f,
-                0.62f, 0.34f, 0.72f, 0.48f, 0.32f, 0.42f, false, 0.0f
-            }
+        static const std::array<FactoryPreset, 14> presets {{
+            { "Bamboo Zen Garden", "BEAUTIFUL",
+              "Soft continuous bamboo with a gentle breathing fan",
+              0, 0, 0, 0, 0.60f, 0.10f, 0.35f, 0.08f, 5000.0f, 1.2f, 1.2f, false, 90.0f,
+              0.00f, 0.30f, 0.10f, 0.30f, 0.30f, 0.50f, false, 0.0f },
+            { "Pan Pipe Cathedral", "BEAUTIFUL",
+              "Airy pan pipes swelling on slow pressure pulses",
+              1, 3, 0, 0, 0.70f, 0.15f, 0.40f, 0.06f, 6000.0f, 1.0f, 0.8f, false, 100.0f,
+              0.00f, 0.35f, 0.10f, 0.60f, 0.40f, 0.70f, false, 0.0f },
+            { "Ocarina Music Box", "FUTURISTIC",
+              "Plucky intermittent ocarina over a ticking fan",
+              2, 1, 1, 0, 0.65f, 0.20f, 0.25f, 0.05f, 7000.0f, 1.5f, 3.0f, true, 120.0f,
+              0.10f, 0.40f, 0.05f, 0.35f, 0.35f, 0.40f, false, 0.0f },
+            { "Wooden Flute Campfire", "BEAUTIFUL",
+              "Warm wooden flute over a steady low fan",
+              3, 0, 0, 0, 0.60f, 0.12f, 0.45f, 0.09f, 4200.0f, 1.3f, 1.5f, false, 95.0f,
+              0.00f, 0.25f, 0.15f, 0.30f, 0.25f, 0.45f, false, 0.0f },
+            { "Shell Horn Tide Call", "AGGRESSIVE",
+              "Reverse-thrust shell horn with huge tidal swells",
+              4, 4, 2, 1, 0.80f, 0.30f, 0.50f, 0.15f, 3000.0f, 2.5f, 0.6f, false, 80.0f,
+              0.15f, 0.20f, 0.50f, 0.40f, 0.30f, 0.60f, false, 0.0f },
+            { "Cryo-Pipe Zero Kelvin", "FUTURISTIC",
+              "Icy stall-and-recover cryo pipe with crystal shimmer",
+              5, 5, 1, 0, 0.75f, 0.35f, 0.30f, 0.10f, 8000.0f, 3.0f, 2.2f, true, 110.0f,
+              0.20f, 0.70f, 0.15f, 0.55f, 0.45f, 0.55f, false, 0.0f },
+            { "Bansuri Monsoon", "BEAUTIFUL",
+              "Lush bansuri riding monsoon pressure pulses",
+              6, 3, 0, 0, 0.70f, 0.20f, 0.40f, 0.08f, 5500.0f, 1.4f, 1.8f, false, 105.0f,
+              0.00f, 0.35f, 0.12f, 0.50f, 0.30f, 0.60f, false, 0.0f },
+            { "Duduk Ember Vigil", "BEAUTIFUL",
+              "Mournful reedy duduk on a slow continuous fan",
+              7, 0, 0, 1, 0.65f, 0.15f, 0.50f, 0.12f, 3500.0f, 2.0f, 1.0f, false, 85.0f,
+              0.05f, 0.20f, 0.30f, 0.30f, 0.25f, 0.50f, false, 0.0f },
+            { "Kaval Mountain Echo", "FUTURISTIC",
+              "Intermittent kaval with wide canyon echoes",
+              8, 1, 1, 0, 0.70f, 0.25f, 0.40f, 0.10f, 6000.0f, 1.6f, 2.6f, true, 115.0f,
+              0.12f, 0.40f, 0.10f, 0.60f, 0.50f, 0.50f, false, 0.0f },
+            { "Glass Flute Aurora", "BEAUTIFUL",
+              "Shimmering glass flute under aurora pressure pulses",
+              9, 3, 0, 0, 0.60f, 0.10f, 0.20f, 0.06f, 9000.0f, 2.2f, 2.0f, false, 100.0f,
+              0.00f, 0.80f, 0.10f, 0.50f, 0.40f, 0.65f, false, 0.0f },
+            { "Bone Whistle Hollow Ridge", "AGGRESSIVE",
+              "Eerie turbo-burst bone whistle with a fast sequencer",
+              10, 2, 2, 1, 0.70f, 0.30f, 0.45f, 0.14f, 5000.0f, 2.4f, 3.5f, true, 132.0f,
+              0.25f, 0.30f, 0.20f, 0.45f, 0.35f, 0.45f, false, 0.0f },
+            { "Didgeridoo Turbine Drone", "AGGRESSIVE",
+              "Deep turbo didgeridoo drone locked to the turbine",
+              11, 2, 2, 1, 0.90f, 0.40f, 0.50f, 0.18f, 2200.0f, 3.5f, 1.4f, true, 96.0f,
+              0.30f, 0.25f, 0.80f, 0.30f, 0.20f, 0.40f, false, 0.0f },
+            { "Dizi Jade Membrane", "FUTURISTIC",
+              "Bright buzzy dizi with jade membrane shimmer",
+              12, 0, 1, 0, 0.65f, 0.18f, 0.35f, 0.08f, 7500.0f, 1.8f, 1.6f, false, 110.0f,
+              0.05f, 0.40f, 0.10f, 0.40f, 0.30f, 0.40f, false, 0.0f },
+            { "Xiao Midnight Temple", "BEAUTIFUL",
+              "Deep meditative xiao in a reverse-thrust temple",
+              13, 4, 0, 1, 0.60f, 0.12f, 0.40f, 0.07f, 4000.0f, 1.2f, 0.7f, false, 75.0f,
+              0.00f, 0.30f, 0.40f, 0.35f, 0.35f, 0.70f, false, 0.0f }
         }};
         return presets;
     }
